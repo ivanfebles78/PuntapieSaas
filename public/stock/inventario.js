@@ -47,7 +47,11 @@ function fila(a, ro) {
     h('td', { class: 'small', text: nombreTipo(a) }),
     h('td', { class: 'strong', text: a.marca }),
     h('td', { class: 'mono', text: a.referencia }),
-    h('td', {}, [a.modelo, a.detalle ? h('div', { class: 'pmuted small', text: a.detalle }) : null]),
+    // Con foto (sacada del PDF del proveedor), a la izquierda del modelo.
+    h('td', {}, h('div', { class: a.foto ? 'inv-con-foto' : null }, [
+      a.foto ? h('img', { class: 'inv-foto', src: a.foto, alt: '', loading: 'lazy' }) : null,
+      h('div', {}, [a.modelo, a.detalle ? h('div', { class: 'pmuted small', text: a.detalle }) : null]),
+    ])),
     h('td', { text: a.color || '—' }),
     h('td', { class: 'num strong', text: a.talla }),
     h('td', { class: 'mono small', text: a.codigo }),

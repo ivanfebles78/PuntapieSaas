@@ -83,9 +83,13 @@ const docLabel = (d) => `${d.tipo === 'factura' ? 'la factura' : 'el pedido'} ${
 
 function fila(l) {
   const input = (k, value, attrs = {}) => h('input', { class: 'pinput', 'data-k': k, value: value ?? '', ...attrs });
-  return h('tr', { 'data-linea': '', 'data-tramo': l.tramo?.id ?? null }, [
+  // Foto del producto sacada del PDF (si el proveedor la pone): se ve junto a la referencia.
+  const foto = l.foto_clave
+    ? h('img', { class: 'plines-foto', src: `/api/stock/fotos?clave=${encodeURIComponent(l.foto_clave)}`, alt: '', loading: 'lazy' })
+    : null;
+  return h('tr', { 'data-linea': '', 'data-tramo': l.tramo?.id ?? null, 'data-foto': l.foto_clave ?? null }, [
     celdaTipo(l),
-    h('td', {}, input('referencia', l.referencia, { class: 'pinput mono', 'aria-label': 'Referencia' })),
+    h('td', {}, h('div', { class: foto ? 'plines-ref' : null }, [foto, input('referencia', l.referencia, { class: 'pinput mono', 'aria-label': 'Referencia' })])),
     h('td', {}, [
       input('modelo', l.modelo, { 'aria-label': 'Modelo' }),
       input('detalle', l.detalle, { class: 'pinput plines-detalle', maxlength: '200', placeholder: 'Detalle (piel, velcro…)', 'aria-label': 'Detalle' }),
@@ -178,7 +182,7 @@ export function enlazarLineas(lista) {
       const nueva = fila({
         tipo: g('tipo') || undefined, subtipo_id: g('subtipo') ? Number(g('subtipo')) : null, propuesta: ultima ? null : 'talla',
         referencia: g('referencia'), modelo: g('modelo'), detalle: g('detalle'), color: g('color'), talla: '', cantidad: 1,
-        coste_cent: eurToCent(g('coste')), pvp_cent: eurToCent(g('pvp')),
+        coste_cent: eurToCent(g('coste')), pvp_cent: eurToCent(g('pvp')), foto_clave: ultima?.dataset.foto || null,
       });
       tbody.append(nueva);
       card.querySelector('[name=con_lineas]').checked = true;
@@ -291,6 +295,7 @@ export function leerLineas(card) {
       cantidad: Number(g('cantidad') || 0),
       coste_cent: eurToCent(g('coste')),
       pvp_cent: eurToCent(g('pvp')),
+      foto_clave: tr.dataset.foto || null,
     };
   }).filter((l) => l.cantidad > 0);
 }

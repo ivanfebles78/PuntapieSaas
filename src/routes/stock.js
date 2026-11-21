@@ -29,6 +29,7 @@ import {
 import { resolverProductos } from '../correo/repo.js';
 import { catalogoTipos, proponerTipos } from '../stock/propuesta.js';
 import { CLASES_TALLA, TIPOS } from '../stock/tipos.js';
+import { guardarFotosDeLineas, leerFoto } from '../stock/fotos.js';
 
 // Stock: inventario, recepción de mercancía y etiquetas con código de barras.
 
@@ -50,6 +51,15 @@ export function stockRouter({ pool, config, log = console }) {
   const router = Router();
   const audit = auditFrom(pool, log);
   const canWrite = requireRole('admin', 'empleado');
+
+  // Foto de un producto (sacada del PDF del proveedor): ?clave=marca|referencia|color.
+  router.get('/fotos', handle(async (req, res) => {
+    const foto = await leerFoto(pool, req.query.clave);
+    if (!foto) throw new HttpError(404, 'Ese producto no tiene foto.', 'NOT_FOUND');
+    res.setHeader('Content-Type', foto.mime);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(foto.data);
+  }));
 
   router.get('/inventario', handle(async (req, res) => {
     const { q, tipo, estado } = req.query;
@@ -190,7 +200,7 @@ export function stockRouter({ pool, config, log = console }) {
     const ya = await pool.query('SELECT 1 FROM inventory_incoming WHERE doc_id = $1 LIMIT 1', [doc.id]);
     if (ya.rowCount) throw new HttpError(409, 'Este documento ya tiene sus productos dados de alta en Stock.', 'LINES_EXIST');
     const productosEnPedido = await documentoConProductos(pool, { tipo: doc.tipo, proveedorId: doc.proveedor_id, numero: doc.numero, pedidos: doc.pedidos, excluir: doc.id });
-    const lineas = await proponerTipos(pool, extraido.lineas, { marca: doc.proveedor.nombre, parser: extraido.parser });
+    const lineas = await proponerTipos(pool, await guardarFotosDeLineas(pool, extraido.lineas), { marca: doc.proveedor.nombre, parser: extraido.parser });
     res.json({ ok: true, data: { lineas, parser: extraido.parser, tipo: doc.tipo, avisos: extraido.avisos, productos_en_pedido: productosEnPedido, tipos: await catalogoTipos(pool) } });
   }));
 

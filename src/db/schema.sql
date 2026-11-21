@@ -902,3 +902,12 @@ CREATE TABLE IF NOT EXISTS legacy_items (
 
 CREATE INDEX IF NOT EXISTS legacy_items_state_idx ON legacy_items(state, day);
 CREATE INDEX IF NOT EXISTS legacy_runs_started_idx ON legacy_runs(started_at DESC);
+
+-- Fotos de producto sacadas de los PDF de los proveedores, por marca|referencia|color
+-- (en minúsculas): valen para todas las tallas del producto.
+CREATE TABLE IF NOT EXISTS product_photos (
+  key        TEXT PRIMARY KEY,
+  mime       TEXT NOT NULL,
+  data       BYTEA NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

@@ -9,6 +9,7 @@ import { extractPdfText } from './extract/pdfText.js';
 import { detectParser, parseDocumento, PARSERS, vacio } from './parsers/index.js';
 import { catalogoTipos, proponerTipos } from '../stock/propuesta.js';
 import { documentoConProductos } from '../stock/repo.js';
+import { guardarFotosDeLineas } from '../stock/fotos.js';
 import { buscarDuplicado, guardarArchivo } from './repo.js';
 
 const TEMP_TTL_HOURS = 24;
@@ -105,8 +106,10 @@ export async function analizarPdf(pool, { data: raw, filename, mime }, { userId,
   );
   const leido = await extraer(data, settings);
   const { texto } = leido;
-  // Cada producto leído llega con el tipo y subtipo propuestos (se cambian en la revisión).
-  const extraido = { ...leido.extraido, lineas: await proponerTipos(pool, leido.extraido.lineas, { parser: leido.extraido.parser }) };
+  // Las fotos de producto del PDF se guardan ya (las líneas llevan su clave) y cada
+  // producto llega con el tipo y subtipo propuestos (se cambian en la revisión).
+  const conFotos = await guardarFotosDeLineas(pool, leido.extraido.lineas);
+  const extraido = { ...leido.extraido, lineas: await proponerTipos(pool, conFotos, { parser: leido.extraido.parser }) };
   const duplicado = await buscarDuplicado(pool, {
     hash,
     cif: extraido.proveedor.cif,

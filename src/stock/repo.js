@@ -6,6 +6,7 @@ import { HttpError } from '../http-error.js';
 import { normalizarRef, withTransaction } from '../proveedores/repo.js';
 import { esEan13, nuevoCodigo } from './barcode.js';
 import { asegurarMarcas } from './catalogo.js';
+import { CLAVE_FOTO_SQL, claveFoto, copiarFoto } from './fotos.js';
 import { esTipo, tallaParaTipo, tipoPorDefecto, TIPOS } from './tipos.js';
 
 const MAX_LINEAS = 2000;
@@ -52,6 +53,7 @@ export function validarLineas(lineas, marcaPorDefecto = '') {
     const modelo = texto(l?.modelo, 100) || referencia;
     const color = texto(l?.color, 50);
     const detalle = texto(l?.detalle, MAX_DETALLE);
+    const fotoClave = typeof l?.foto_clave === 'string' ? l.foto_clave.slice(0, 400) : null;
     const cantidad = Number(l?.cantidad);
     const coste = centimos(l?.coste_cent);
     const pvp = centimos(l?.pvp_cent);
@@ -75,7 +77,7 @@ export function validarLineas(lineas, marcaPorDefecto = '') {
       ? { ...previa, cantidad: previa.cantidad + cantidad, coste_cent: previa.coste_cent ?? coste, pvp_cent: previa.pvp_cent ?? pvp }
       : {
         tipo, subtipo_id: subtipoId, marca, modelo, referencia, color, talla: talla.talla, orden_talla: talla.orden, detalle,
-        cantidad, coste_cent: coste, pvp_cent: pvp,
+        cantidad, coste_cent: coste, pvp_cent: pvp, foto_clave: fotoClave,
       });
   });
   if (errores.length) throw invalid(errores);
@@ -162,6 +164,8 @@ export async function registrarEntrada(db, doc, lineasEntrada, marcaPorDefecto) 
     const art = await obtenerOCrearArticulo(db, l);
     if (art.creado) nuevos += 1;
     await db.query('INSERT INTO inventory_incoming (doc_id, item_id, quantity) VALUES ($1, $2, $3)', [doc.id, art.id, l.cantidad]);
+    // La foto del PDF se guardó con los datos leídos: si en la revisión cambiaron, pasa a los nuevos.
+    await copiarFoto(db, l.foto_clave, claveFoto(l));
   }
   await asegurarMarcas(db, lineas.map((l) => ({ marca: l.marca, tipo: l.tipo })), { proveedorId: doc.proveedor_id });
   return { lineas: lineas.length, unidades: lineas.reduce((s, l) => s + l.cantidad, 0), articulos_nuevos: nuevos, omitido: null };
@@ -170,7 +174,8 @@ export async function registrarEntrada(db, doc, lineasEntrada, marcaPorDefecto) 
 const LINEA_COLUMNS = `
   i.id, i.doc_id, i.quantity, i.received_qty, i.state, i.received_at,
   a.id AS item_id, a.brand, a.model, a.reference, a.color, a.size, a.barcode, a.stock, a.sale_price_cents, a.cost_cents,
-  a.type, a.subtype_id, a.detail, a.maker_barcode`;
+  a.type, a.subtype_id, a.detail, a.maker_barcode,
+  EXISTS (SELECT 1 FROM product_photos f WHERE f.key = ${CLAVE_FOTO_SQL}) AS tiene_foto`;
 
 function lineaPublica(r) {
   return {
@@ -201,6 +206,8 @@ export function articuloPublico(r) {
     stock: r.stock,
     pvp_cent: r.sale_price_cents,
     coste_cent: r.cost_cents,
+    // Foto del producto (de un PDF del proveedor), si la hay.
+    foto: r.tiene_foto ? `/api/stock/fotos?clave=${encodeURIComponent(claveFoto({ marca: r.brand, referencia: r.reference, color: r.color }))}` : null,
   };
 }
 
@@ -323,7 +330,8 @@ export async function listarInventario(db, { q = '', tipo = '', estado = 'todos'
     SELECT * FROM (
       SELECT a.*,
         COALESCE((SELECT sum(i.quantity) FROM inventory_incoming i WHERE i.item_id = a.id AND i.state = 'pendiente'), 0)::int AS pendiente,
-        COALESCE((SELECT sum(i.quantity - i.received_qty) FROM inventory_incoming i WHERE i.item_id = a.id AND i.state = 'falta'), 0)::int AS faltan
+        COALESCE((SELECT sum(i.quantity - i.received_qty) FROM inventory_incoming i WHERE i.item_id = a.id AND i.state = 'falta'), 0)::int AS faltan,
+        EXISTS (SELECT 1 FROM product_photos f WHERE f.key = ${CLAVE_FOTO_SQL}) AS tiene_foto
       FROM inventory_items a ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ) a ${having ? `WHERE ${having}` : ''}
     ORDER BY lower(a.brand), lower(a.model), a.reference, lower(a.color), a.size_order

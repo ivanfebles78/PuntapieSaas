@@ -10,10 +10,11 @@ import { condor } from './condor.js';
 import { etika } from './etika.js';
 import { victoria } from './victoria.js';
 import { vulladi } from './vulladi.js';
+import { batilas } from './batilas.js';
 import { generico } from './generico.js';
 import { lineasDe } from './lineas.js';
 
-export const PARSERS = [garvalin, lejan, pablosky, titanitos, gioseppo, condor, etika, victoria, vulladi];
+export const PARSERS = [garvalin, lejan, pablosky, titanitos, gioseppo, condor, etika, victoria, vulladi, batilas];
 
 /**
  * @typedef {Object} Extraido
