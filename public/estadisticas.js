@@ -355,6 +355,7 @@ function drawCharts() {
       return { slot: m.slot, value: row.cents, tooltip: [m.label, formatEuros(row.cents), `${pct.format(row.share)} · ${count.format(row.count)} ventas`] };
     }),
   });
+  state.els.drawSuppliers?.();
 }
 
 /* ---------- Pantalla ---------- */
@@ -394,6 +395,7 @@ function render() {
   }
   state.drawStaff = null;
   const methods = methodsBlock();
+  const suppliers = supplierSpendBlock(state.data.suppliers);
   const charts = {
     daily: h('div', { class: 'chart-box' }),
     weekly: h('div', { class: 'chart-box' }),
@@ -405,6 +407,7 @@ function render() {
     methods: methods.donut,
   };
   state.els.charts = charts;
+  state.els.drawSuppliers = suppliers.draw;
   // replaceChildren escribiría «null» como texto: los avisos que no tocan van vacíos.
   state.els.body.replaceChildren(
     notice() ?? '',
@@ -425,7 +428,7 @@ function render() {
       card('Ventas por franja horaria', 'Total de cada hora en el periodo.', charts.hours, 'is-wide'),
     ]),
     card('Gasto por proveedor', `Lo que se paga a cada proveedor en ${periodLabel()}, de más a menos. Cada factura cuenta en el mes de su vencimiento, igual que en Gastos.`,
-      supplierSpendBlock(state.data.suppliers), 'is-table'),
+      suppliers.node, 'is-table'),
     card('Histórico mensual', 'Ventas, gastos y beneficio de cada mes del periodo.', historyTable(), 'is-table'),
   );
   drawCharts();
