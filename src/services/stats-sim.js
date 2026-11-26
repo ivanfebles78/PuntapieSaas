@@ -82,3 +82,23 @@ export function simulateExpenses(months) {
     return [month, Math.round(MONTHLY_EXPENSES_CENTS * (0.85 + random() * 0.3))];
   }));
 }
+
+// Proveedores inventados para la simulación: nombre y peso en el gasto de compras.
+const SIM_SUPPLIERS = [['Calzados Ejemplo', 0.34], ['Zapatillas Demo', 0.22], ['Sandalias Muestra', 0.16], ['Botas Prueba', 0.12], ['Calcetines Modelo', 0.07], ['Plantillas Test', 0.05]];
+const SIM_SUPPLIER_SHARE = 0.55; // parte de los gastos simulados que son compras a proveedores
+
+/** Filas de gastos de proveedor simuladas (mismo formato que la tabla de Gastos). */
+export function simulateSupplierItems(months) {
+  return months.flatMap((month) => {
+    const random = seeded(seedOf(`proveedores-${month}`));
+    return SIM_SUPPLIERS
+      .filter(() => random() > 0.2)
+      .map(([supplier, weight], i) => ({
+        id: `sim-${month}-${i}`,
+        category: 'proveedor',
+        month,
+        supplier,
+        amountCents: Math.round(MONTHLY_EXPENSES_CENTS * SIM_SUPPLIER_SHARE * weight * (0.6 + random() * 0.8)),
+      }));
+  });
+}

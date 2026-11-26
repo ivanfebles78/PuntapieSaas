@@ -6,6 +6,7 @@ import { centsToInput, formatEuros, monthLabel } from './format.js';
 import { download, exportButton } from './export.js';
 import { icon } from './icons.js';
 import { renderStaffView } from './stats-staff.js';
+import { supplierSpendBlock } from './stats-suppliers.js';
 import { showToast } from './toast.js';
 
 const BASE_PATH = '/app/estadisticas';
@@ -423,6 +424,8 @@ function render() {
       card('Mañana vs tarde', 'Cuánto se vende en cada turno y cuántos días gana cada uno.', shiftsBlock()),
       card('Ventas por franja horaria', 'Total de cada hora en el periodo.', charts.hours, 'is-wide'),
     ]),
+    card('Gasto por proveedor', `Lo que se paga a cada proveedor en ${periodLabel()}, de más a menos. Cada factura cuenta en el mes de su vencimiento, igual que en Gastos.`,
+      supplierSpendBlock(state.data.suppliers), 'is-table'),
     card('Histórico mensual', 'Ventas, gastos y beneficio de cada mes del periodo.', historyTable(), 'is-table'),
   );
   drawCharts();

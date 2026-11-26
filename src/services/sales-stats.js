@@ -3,7 +3,8 @@ import { HttpError } from '../http-error.js';
 import { listExpenses } from './expenses.js';
 import { readCents } from './money.js';
 import { computeStats, yearProgress } from './stats.js';
-import { simulateExpenses, simulateSales } from './stats-sim.js';
+import { simulateExpenses, simulateSales, simulateSupplierItems } from './stats-sim.js';
+import { computeSupplierSpend } from './supplier-spend.js';
 import { allSchedules } from './schedules.js';
 import { buildStaffing, computeStaffStats, simulatedSchedules } from './staff-stats.js';
 
@@ -146,15 +147,14 @@ async function realSales(pool, from, to) {
   return [...tickets, ...totals].sort((a, b) => a.at.localeCompare(b.at));
 }
 
-async function realExpensesByMonth(pool, from, to) {
+/** Gastos del periodo por mes y las filas sueltas (para el gasto por proveedor). */
+async function realExpenses(pool, from, to) {
   const { items } = await listExpenses(pool, from.slice(0, 7) + '-01', to.slice(0, 7) + '-01', { maxMonths: 240 });
+  // Los gastos con fecha anterior al inicio (p. ej. del dueño anterior) no cuentan.
+  const counted = items.filter((item) => !item.date || item.date >= from);
   const byMonth = {};
-  for (const item of items) {
-    // Los gastos con fecha anterior al inicio (p. ej. del dueño anterior) no cuentan.
-    if (item.date && item.date < from) continue;
-    byMonth[item.month] = (byMonth[item.month] ?? 0) + item.amountCents;
-  }
-  return byMonth;
+  for (const item of counted) byMonth[item.month] = (byMonth[item.month] ?? 0) + item.amountCents;
+  return { byMonth, items: counted };
 }
 
 /**
@@ -166,9 +166,11 @@ export async function salesStats(pool, { period = 'anio', simulate = false, now 
   const from = statsStart(period, today);
   const targets = await getTargets(pool);
   const sales = await loadSales(pool, { from, today, time, simulate });
-  const expensesByMonth = simulate
-    ? simulateExpenses(monthsList(from, today))
-    : await realExpensesByMonth(pool, from, today);
+  const months = monthsList(from, today);
+  const expenses = simulate
+    ? { byMonth: simulateExpenses(months), items: simulateSupplierItems(months) }
+    : await realExpenses(pool, from, today);
+  const expensesByMonth = expenses.byMonth;
   // El año en curso, aunque el periodo elegido sea más corto.
   const yearFrom = statsStart('anio', today);
   const yearSales = from <= yearFrom ? sales : await loadSales(pool, { from: yearFrom, today, time, simulate });
@@ -179,6 +181,7 @@ export async function salesStats(pool, { period = 'anio', simulate = false, now 
     hasRealSales: simulate ? null : sales.length > 0,
     ...computeStats({ sales, expensesByMonth, targets, from, today }),
     year: yearProgress({ sales: yearSales, targets, from: yearFrom, today }),
+    suppliers: computeSupplierSpend(expenses.items, months),
   };
 }
 

@@ -748,3 +748,141 @@
 .targets-year-table tfoot td { border-bottom: 0; padding-top: 8px; font-weight: 800; }
 .targets-tag { padding: 2px 8px; border-radius: 999px; background: rgb(30 26 22 / 0.06); color: var(--espresso-soft); font-size: 11.5px; font-weight: 700; }
 .targets-tag.is-own { background: #fdf0d2; color: #85590c; }
+
+/* ---------- Gasto por proveedor ---------- */
+
+.sup-block {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sup-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.sup-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--linen);
+}
+
+.sup-tile.is-top { box-shadow: inset 4px 0 0 var(--series-2); }
+.sup-tile.is-bottom { box-shadow: inset 4px 0 0 var(--series-3); }
+
+.sup-tile-value {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.sup-tile-detail {
+  color: var(--taupe);
+  font-size: 13px;
+}
+
+.sup-sort {
+  align-self: flex-start;
+}
+
+.sup-table {
+  min-width: 0;
+}
+
+/* La columna del proveedor se queda fija al desplazar los meses. */
+.sup-table .sup-name-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 210px;
+  background: var(--paper-hi);
+}
+
+.sup-table tbody tr:hover .sup-name-col { background: #f8f3ea; }
+
+/* El total queda siempre a la vista, fijo a la derecha. */
+.sup-table .sup-total-col {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  padding-left: 18px;
+  background: var(--paper-hi);
+  box-shadow: -12px 0 12px -10px rgb(30 26 22 / 0.18);
+}
+
+.sup-table tbody tr:hover .sup-total-col { background: #f8f3ea; }
+
+.sup-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sup-rank {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgb(30 26 22 / 0.06);
+  color: var(--taupe);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sup-table tr.is-top .sup-rank { background: var(--series-2); color: #fff; }
+.sup-table tr.is-bottom .sup-rank { background: var(--series-3); color: #fff; }
+
+.sup-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  white-space: normal;
+}
+
+.sup-who strong { font-weight: 700; }
+
+.sup-who small {
+  color: var(--taupe);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.sup-bar {
+  display: block;
+  width: var(--w, 0%);
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--series-2);
+  opacity: 0.55;
+}
+
+.sup-table tr.is-top .sup-bar { opacity: 1; }
+
+.sup-table td.is-zero { color: rgb(30 26 22 / 0.28); }
+
+.sup-table .sup-total-col { font-weight: 700; }
+
+.sup-table .sup-share { color: var(--taupe); }
+
+.sup-table tfoot th,
+.sup-table tfoot td {
+  border-top: 2px solid rgb(30 26 22 / 0.14);
+  font-weight: 700;
+}
+
+.sup-empty {
+  margin: 0;
+  color: var(--taupe);
+}

@@ -177,6 +177,25 @@ describe('API de estadísticas', { skip: !TEST_DATABASE_URL && 'Falta TEST_DATAB
     assert.equal(res.data.hours.rows[0].hour, 10);
   });
 
+  test('gasto por proveedor: las facturas en el mes de cada vencimiento, de más a menos', async () => {
+    const { day } = nowInShop();
+    const mes = day.slice(0, 7);
+    const nueva = (nombre, cif, numero, importe) => admin('POST', '/api/proveedores/documentos', {
+      tipo: 'factura', proveedor: { nombre, cif }, numero, fecha: `${mes}-01`, total_cent: importe,
+      vencimientos: [{ fecha: `${mes}-01`, importe_cent: importe }],
+    });
+    assert.equal((await nueva('Proveedor Grande SL', 'B90000001', 'G-1', 120000)).status, 201);
+    assert.equal((await nueva('Proveedor Pequeño SL', 'B90000002', 'P-1', 8000)).status, 201);
+    assert.equal((await nueva('Proveedor Pequeño SL', 'B90000002', 'P-2', 4000)).status, 201);
+    const { data } = await admin('GET', '/api/estadisticas?periodo=3m');
+    assert.equal(data.suppliers.months.at(-1), mes);
+    assert.deepEqual(data.suppliers.rows.map((r) => [r.name, r.totalCents, r.invoices]), [['Proveedor Grande SL', 120000, 1], ['Proveedor Pequeño SL', 12000, 2]]);
+    assert.equal(data.suppliers.rows[1].months.at(-1), 12000);
+    assert.equal(data.suppliers.totalCents, 132000);
+    const sim = await admin('GET', '/api/estadisticas?periodo=3m&simular=1');
+    assert.ok(sim.data.suppliers.rows.length >= 3, 'la simulación también trae proveedores');
+  });
+
   test('objetivos: por defecto 500/3.000/12.000 €, los cambia solo el Administrador', async () => {
     const current = await admin('GET', '/api/estadisticas/objetivos');
     assert.deepEqual(current.data, { ...TARGETS, byMonth: {} });
