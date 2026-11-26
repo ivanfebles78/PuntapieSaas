@@ -575,6 +575,11 @@ UPDATE mail_attachments a
    SET state = 'descartado', reason = 'Extracto del datáfono (no es una factura): se ignora', resolved_at = NOW(), data = NULL
   FROM mail_messages m
  WHERE a.message_ref = m.id AND a.state IN ('revisar', 'productos') AND m.from_addr ILIKE 'resumen@%';
+-- Igual con los listados de ventas del día de Paycomet.
+UPDATE mail_attachments a
+   SET state = 'descartado', reason = 'Listado de ventas del día de Paycomet (no es una factura): se ignora', resolved_at = NOW(), data = NULL
+  FROM mail_messages m
+ WHERE a.message_ref = m.id AND a.state IN ('revisar', 'productos') AND lower(m.from_addr) = 'noreply@paycomet.com';
 
 -- ===================== TPV: ventas =====================
 -- Un ticket por venta, con sus líneas (artículo del stock o libre) y sus

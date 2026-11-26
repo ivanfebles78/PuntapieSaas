@@ -16,10 +16,20 @@ const ACTOR = Object.freeze({ id: null, name: 'Correo' });
 const RESUELTO = new Set(['creado', 'productos', 'ignorado', 'hecho', 'descartado']);
 const hash = (data) => crypto.createHash('sha256').update(data).digest('hex');
 // Remitentes cuyos PDF no son facturas: se apuntan como descartados sin leerlos
-// y el correo se queda sin marcar como leído. resumen@… = extractos del datáfono.
-const IGNORAR_REMITENTE = /^resumen@/i;
+// y el correo se queda sin marcar como leído.
 export const MOTIVO_DATAFONO = 'Extracto del datáfono (no es una factura): se ignora';
-export const esRemitenteIgnorado = (from) => IGNORAR_REMITENTE.test(String(from ?? '').trim());
+export const MOTIVO_PAYCOMET = 'Listado de ventas del día de Paycomet (no es una factura): se ignora';
+const REMITENTES_IGNORADOS = Object.freeze([
+  { patron: /^resumen@/i, motivo: MOTIVO_DATAFONO },
+  { patron: /^noreply@paycomet\.com$/i, motivo: MOTIVO_PAYCOMET },
+]);
+
+/** Motivo por el que se ignoran los PDF de este remitente, o null si hay que leerlos. */
+export const motivoRemitenteIgnorado = (from) => {
+  const addr = String(from ?? '').trim();
+  return REMITENTES_IGNORADOS.find((r) => r.patron.test(addr))?.motivo ?? null;
+};
+export const esRemitenteIgnorado = (from) => motivoRemitenteIgnorado(from) !== null;
 
 /** Qué hacer con un PDF. Nunca lanza: un fallo deja el PDF para revisar. */
 async function procesarPdf(pool, adjunto, { mesCorreo, inicio, log }) {
@@ -64,10 +74,10 @@ async function procesarMensaje(pool, m, { runId, inicio, log }) {
   )).rows[0];
   if (!ref) return null;
   const resultados = [];
-  const ignorado = esRemitenteIgnorado(m.from);
+  const ignorado = motivoRemitenteIgnorado(m.from);
   for (const a of m.adjuntos) {
     resultados.push(ignorado
-      ? { filename: cleanFilename(a.filename), sha256: hash(a.data), kind: 'desconocido', state: 'descartado', reason: MOTIVO_DATAFONO }
+      ? { filename: cleanFilename(a.filename), sha256: hash(a.data), kind: 'desconocido', state: 'descartado', reason: ignorado }
       : await procesarPdf(pool, a, { mesCorreo, inicio, log }));
   }
   const registrado = resultados.some((r) => r.state === 'creado' || r.state === 'productos');

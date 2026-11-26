@@ -2,7 +2,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mesDelTexto, reconocerGasto } from '../src/correo/gastos.js';
 import { tocaHoy } from '../src/correo/programador.js';
-import { esRemitenteIgnorado, revisarCorreo } from '../src/correo/procesar.js';
+import { MOTIVO_PAYCOMET, esRemitenteIgnorado, motivoRemitenteIgnorado, revisarCorreo } from '../src/correo/procesar.js';
 import { applySchema } from '../src/db/migrate.js';
 import { faltaParaRegistrar } from '../src/correo/proveedor.js';
 import { DocumentoPdf } from '../src/proveedores/pdf/documento.js';
@@ -221,6 +221,29 @@ describe('revisión del correo', { skip: !TEST_DATABASE_URL && 'Falta TEST_DATAB
     await applySchema(ctx.pool);
     const viejo = (await ctx.pool.query('SELECT state, data FROM mail_attachments WHERE message_ref = $1', [msg.id])).rows;
     assert.deepEqual(viejo, [{ state: 'descartado', data: null }]);
+  });
+
+  test('los listados de ventas de Paycomet se descartan sin leerlos', async () => {
+    assert.equal(motivoRemitenteIgnorado('noreply@paycomet.com'), MOTIVO_PAYCOMET);
+    assert.equal(motivoRemitenteIgnorado(' NoReply@Paycomet.com '), MOTIVO_PAYCOMET);
+    assert.equal(motivoRemitenteIgnorado('facturas@paycomet.com'), null, 'sus facturas sí se leen');
+    assert.equal(motivoRemitenteIgnorado('noreply@paycomet.com.example'), null);
+
+    const buzon = buzonFalso([correo(42, [{ filename: 'resumen_360481303.pdf', data: MOVISTAR() }], { from: 'noreply@paycomet.com' })]);
+    const antes = (await item(ids.movistar, '2026-10')).amountCents;
+    const r = await revisarCorreo(ctx.pool, { abrirBuzon: buzon.abrir, origen: 'manual', inicio: '2026-04', log: { error() {} } });
+    assert.deepEqual([r.correos, r.gastos, r.revisar], [1, 0, 0]);
+    assert.deepEqual(r.detalle.map((d) => [d.estado, d.motivo]), [['descartado', MOTIVO_PAYCOMET]]);
+    assert.equal((await item(ids.movistar, '2026-10')).amountCents, antes, 'el PDF no se ha leído como factura');
+
+    // Lo que quedó para revisar antes de ignorarlos se descarta al arrancar.
+    const msg = (await ctx.pool.query(
+      `INSERT INTO mail_messages (message_id, uid, from_addr, subject) VALUES ('<pay-viejo@test>', 43, 'noreply@paycomet.com', 'Resumen transacciones') RETURNING id`)).rows[0];
+    await ctx.pool.query(
+      `INSERT INTO mail_attachments (message_ref, filename, sha256, kind, state, reason, data) VALUES ($1, 'resumen.pdf', 'y', 'desconocido', 'revisar', 'Proveedor sin lector propio', decode('00', 'hex'))`, [msg.id]);
+    await applySchema(ctx.pool);
+    const viejo = (await ctx.pool.query('SELECT state, reason, data FROM mail_attachments WHERE message_ref = $1', [msg.id])).rows;
+    assert.deepEqual(viejo, [{ state: 'descartado', reason: MOTIVO_PAYCOMET, data: null }]);
   });
 
   test('estado, permisos y sin correo conectado', async () => {
