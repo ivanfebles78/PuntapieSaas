@@ -95,8 +95,10 @@ function resetPasswordVisibility(form) {
 /* ---------- Navegación interna ---------- */
 
 document.addEventListener('click', (event) => {
+  // Solo los enlaces de la portada (login, recuperar…). Otras pantallas usan
+  // también data-go para su propia navegación y no deben llegar aquí.
   const link = event.target.closest('[data-go]');
-  if (!link) return;
+  if (!link || !landing.contains(link) || !Object.hasOwn(views, link.dataset.go)) return;
   event.preventDefault();
   const target = link.dataset.go;
   if (target === 'forgot') {
