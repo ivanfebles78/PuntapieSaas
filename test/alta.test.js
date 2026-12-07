@@ -287,7 +287,8 @@ describe('API de alta de inventario', { skip: !TEST_DATABASE_URL && 'Falta TEST_
     const asesor = await ctx.loginAs('rperez', 'Test1234');
     await asesor('POST', '/api/auth/change-password', { newPassword: 'Asesor2026x', confirmPassword: 'Asesor2026x' });
     assert.equal((await asesor('POST', '/api/stock/alta/confirmar', { filas: [{ marca: 'A', referencia: 'B', talla: '30', color: 'C', unidades: 1 }] })).status, 403);
-    const plantilla = await asesor.raw('GET', '/api/stock/alta/plantilla.xlsx');
+    assert.equal((await asesor.raw('GET', '/api/stock/alta/plantilla.xlsx')).status, 403, 'el Asesor solo ve el inventario');
+    const plantilla = await admin.raw('GET', '/api/stock/alta/plantilla.xlsx');
     assert.equal(plantilla.status, 200);
     assert.match(plantilla.headers.get('content-type'), /spreadsheetml/);
     assert.equal((await admin('POST', '/api/stock/alta/revisar', { filas: [] })).status, 400);

@@ -255,9 +255,9 @@ describe('revisión del correo', { skip: !TEST_DATABASE_URL && 'Falta TEST_DATAB
     await admin('PATCH', `/api/admin/users/${users.find((u) => u.username === 'rperez').id}`, { role: 'asesor' });
     const asesor = await ctx.loginAs('rperez', 'Test1234');
     await asesor('POST', '/api/auth/change-password', { newPassword: 'Asesor2026x', confirmPassword: 'Asesor2026x' });
-    assert.equal((await asesor('GET', '/api/correo/pendientes')).status, 200);
+    assert.equal((await asesor('GET', '/api/correo/pendientes')).status, 403, 'el Asesor no ve el correo');
     assert.equal((await asesor('POST', '/api/correo/revisar')).status, 403);
-    assert.equal((await asesor('GET', '/api/correo/historial')).status, 200, 'el Asesor ve el historial (solo lectura)');
+    assert.equal((await asesor('GET', '/api/correo/historial')).status, 403);
     const empleado = await ctx.loginAs('epena', 'Test1234');
     await empleado('POST', '/api/auth/change-password', { newPassword: 'Elena2026x', confirmPassword: 'Elena2026x' });
     assert.equal((await empleado('GET', '/api/correo/historial')).status, 403, 'el historial es de Admin');

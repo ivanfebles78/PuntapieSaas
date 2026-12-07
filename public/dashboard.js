@@ -4,6 +4,7 @@ import { renderAsistente } from './admin-correo.js';
 import { renderLog } from './admin-log.js';
 import { renderOpenings } from './admin-openings.js';
 import { renderUsers } from './admin-users.js';
+import { renderVacationsView } from './admin-vacations.js';
 import { renderCaja } from './caja.js';
 import { renderStats } from './estadisticas.js';
 import { renderExpenses } from './gastos.js';
@@ -25,6 +26,7 @@ const REVEAL_FALLBACK_MS = 2500;
 // Pantallas ya construidas: /app/<modulo>/<vista>, o el propio módulo si tiene `view`.
 const VIEWS = Object.freeze({
   usuarios: renderUsers,
+  vacaciones: renderVacationsView,
   aperturas: renderOpenings,
   log: renderLog,
   asistente: renderAsistente,
@@ -151,7 +153,7 @@ function moduleTile(module, index) {
 
   const core = h('span', { class: 'tile-core', 'data-spotlight': '' }, [
     h('span', { class: 'tile-watermark' }, icon(module.icon, 'ico')),
-    module.roles ? h('span', { class: 'pill pill-lock', text: 'Administración' }) : null,
+    module.badge ? h('span', { class: 'pill pill-lock', text: module.badge }) : null,
     h('span', { class: 'tile-icon' }, icon(module.icon, 'ico ico-xl')),
     h('span', { class: 'tile-title', text: module.name }),
     h('span', { class: 'tile-count', text: sectionsLabel(module) }),

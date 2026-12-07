@@ -18,7 +18,7 @@ contraseña y recuperación de contraseña por correo). Roles y módulos llegar�
 | Rol | Qué ve |
 |---|---|
 | **Administrador** (`admin`) | Todo, incluido el módulo Admin (gestión del equipo) |
-| **Asesor** (`asesor`) | Todo (también Admin y las estadísticas por empleado), pero **solo consulta**: el servidor rechaza cualquier cambio (403 `READ_ONLY`); sí puede exportar |
+| **Asesor** (`asesor`) | Solo **Ventas › Caja diaria**, **Gastos** (con sus facturas de proveedor), **Stock › Inventario** y **Admin › Vacaciones** (saldo y periodos de cada persona; del equipo solo recibe nombre, rol y estado). Todo en **solo consulta**: los cambios dan 403 `READ_ONLY` y cualquier otra sección 403 `FORBIDDEN`, ambas en el servidor (`src/auth/role-access.js`); sí puede exportar los gastos |
 | **Empleado** (`empleado`) | Vista limitada; se definirá módulo a módulo |
 
 - Se entra con **nombre de usuario o correo**.
@@ -130,14 +130,14 @@ apuntan Administrador y Empleado; el Asesor solo lo ve; todo queda en el log.
   genera en el servidor ventas y gastos de ejemplo (reproducibles, sin guardar nada).
 - Gráficos SVG propios (sin librerías: la CSP no lo permite), con tooltip por ratón y teclado y
   paleta categórica validada para daltonismo.
-- Pestaña **Empleados** (Administrador y Asesor). Solo cuenta quien tiene marcado **«Vende en
+- Pestaña **Empleados** (solo Administrador; el Asesor no entra en Estadísticas). Solo cuenta quien tiene marcado **«Vende en
   tienda»** (Admin › Usuarios › Editar): Iván administra y queda fuera.
   Cómo se atribuye: no se sabe quién cobra cada ticket, pero sí el
   turno y quién estaba (turno fijo − vacaciones − turnos libres + aperturas extra). Cada persona
   suma el total de sus turnos; se compara la **venta media por turno** y un índice frente a la
   media de la tienda en los mismos turnos (la tarde vende más). Vende más / vende menos solo entre
   quienes tienen 5 turnos o más.
-- **Exportar** (Administrador y Asesor): ZIP con el Excel de cada ticket (turno y quién estaba),
+- **Exportar** (Administrador): ZIP con el Excel de cada ticket (turno y quién estaba),
   resumen por día frente al objetivo y comparativa por empleado.
 
 ## Seguridad del acceso

@@ -196,10 +196,10 @@ function renderDay() {
   state.els.root.querySelector('[data-move="1"]').disabled = d.day >= todayIso();
   const form = h('fieldset', { class: 'caja-form', disabled: festivo || readOnly() }, [morningCard(d), closingCard(d)]);
   state.els.form = form;
-  state.els.status.replaceChildren(
+  state.els.status.replaceChildren(...[
     d.exists ? h('span', { class: 'status status-ok', text: festivo ? 'Guardado como festivo o cerrado' : 'Día guardado' }) : h('span', { class: 'status status-wait', text: 'Sin apuntar' }),
     d.extendedHours ? h('span', { class: 'status status-soft', text: 'Horario ampliado' }) : null,
-  );
+  ].filter(Boolean));
   state.els.body.replaceChildren(form);
   recompute();
   state.dirty = false;

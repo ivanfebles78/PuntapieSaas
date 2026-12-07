@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Router } from 'express';
 import { requireRole } from '../auth/middleware.js';
+import { vacationView } from '../auth/role-access.js';
 import { hashPassword } from '../auth/password.js';
 import { httpErrorHandler } from '../http-error.js';
 import { ROLES, ROLE_IDS, isValidRole } from '../roles.js';
@@ -107,9 +108,11 @@ export function adminRouter({ pool, config: cfg, mailer, log = console }) {
     res.json({ ok: true, data: ROLE_IDS.map((id) => ({ id, ...ROLES[id] })) });
   });
 
-  router.get('/users', async (_req, res, next) => {
+  router.get('/users', async (req, res, next) => {
     try {
-      res.json({ ok: true, data: await listMembers(pool) });
+      const members = await listMembers(pool);
+      // El Asesor solo consulta vacaciones: sin correos, usuarios ni accesos.
+      res.json({ ok: true, data: req.user.role === 'asesor' ? members.map(vacationView) : members });
     } catch (error) {
       next(error);
     }

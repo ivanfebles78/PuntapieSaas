@@ -2,6 +2,7 @@ import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { attachUser, forbidReadOnlyWrites, requireAuth, requirePasswordChanged, requireRole } from './auth/middleware.js';
 import { READ_ONLY_ROLES } from './roles.js';
+import { limitToAllowlist } from './auth/role-access.js';
 import { adminRouter } from './routes/admin.js';
 import { antiguoRouter } from './routes/antiguo.js';
 import { authRouter } from './routes/auth.js';
@@ -58,7 +59,8 @@ export function createApp({ pool, config, log = console, mailer = createMailer(c
   app.use('/api/auth', authRouter({ pool, config, mailer, log }));
   // A partir de aquí, todo exige haber cambiado la contraseña inicial, y el
   // Asesor solo puede leer.
-  const guard = [requireAuth, requirePasswordChanged, forbidReadOnlyWrites(READ_ONLY_ROLES)];
+  // El Asesor, además, solo abre Caja diaria, Gastos, Inventario y vacaciones.
+  const guard = [requireAuth, requirePasswordChanged, forbidReadOnlyWrites(READ_ONLY_ROLES), limitToAllowlist()];
   app.use('/api/admin', ...guard, adminRouter({ pool, config, mailer, log }));
   // Gastos y Estadísticas: los ven los tres roles; cambian Administrador y Empleado.
   app.use('/api/gastos', ...guard, requireRole('admin', 'asesor', 'empleado'), gastosRouter({ pool, log }));

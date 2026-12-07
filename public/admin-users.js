@@ -1,5 +1,6 @@
 import { bonusSection, describeSlots, manageSchedule } from './admin-shifts.js';
 import { api } from './api.js';
+import { formatDate, plural, renderPeriods, renderSummary, vacationBadge } from './admin-vacations.js';
 import { isReadOnly } from './modules.js';
 import { openDialog, field } from './dialogs.js';
 import { h, stagger } from './dom.js';
@@ -39,22 +40,6 @@ function since(iso) {
   if (diff < 3600000) return relative.format(-Math.round(diff / 60000), 'minute');
   if (diff < DAY_MS) return relative.format(-Math.round(diff / 3600000), 'hour');
   return relative.format(-Math.round(diff / DAY_MS), 'day');
-}
-
-/** «2026-08-03» → «03/08/2026». */
-function formatDate(iso) {
-  const [year, month, day] = iso.split('-');
-  return `${day}/${month}/${year}`;
-}
-
-function vacationBadge(member) {
-  if (member.onVacationUntil) {
-    return h('span', { class: 'status status-sun', text: `De vacaciones hasta el ${formatDate(member.onVacationUntil)}` });
-  }
-  if (member.nextVacation) {
-    return h('span', { class: 'status status-soft', text: `Vacaciones desde el ${formatDate(member.nextVacation)}` });
-  }
-  return null;
 }
 
 function roleLabel(id) {
@@ -364,54 +349,6 @@ async function changeRole(select) {
 }
 
 /* ---------- Vacaciones ---------- */
-
-function vacationItem(vacation) {
-  return h('li', { class: 'vac', 'data-vacation': String(vacation.id) }, [
-    h('span', { class: 'vac-icon' }, icon('sun', 'ico ico-sm')),
-    h('span', { class: 'vac-text' }, [
-      h('span', { class: 'vac-range', text: `${formatDate(vacation.start)} → ${formatDate(vacation.end)}` }),
-      h('span', { class: 'vac-meta', text: [`${vacation.days} ${vacation.days === 1 ? 'día' : 'días'}`, vacation.note].filter(Boolean).join(' · ') }),
-    ]),
-    h('button', { class: 'act act-danger', type: 'button', 'data-remove-vacation': String(vacation.id), 'aria-label': 'Borrar periodo', title: 'Borrar periodo' },
-      [icon('close', 'ico ico-sm'), h('span', { class: 'act-label', text: 'Borrar' })]),
-  ]);
-}
-
-const plural = (n, one, many) => `${n} ${Math.abs(n) === 1 ? one : many}`;
-
-function entitledDetail(summary) {
-  if (!summary.contractStart) return 'Sin fecha de contrato: año completo';
-  if (!summary.prorated) return 'Año completo';
-  if (summary.entitled === 0) return `Su contrato empieza el ${formatDate(summary.contractStart)}`;
-  return `Proporcional desde el ${formatDate(summary.contractStart)}`;
-}
-
-// Saldo del año: corresponden, disfrutados, programados y lo que queda.
-function renderSummary(container, summary) {
-  const tile = (label, value, detail, extra = '') => h('div', { class: `vac-stat ${extra}` }, [
-    h('span', { class: 'vac-stat-num', text: String(value) }),
-    h('span', { class: 'vac-stat-label', text: label }),
-    detail ? h('span', { class: 'vac-stat-detail', text: detail }) : null,
-  ]);
-  const left = summary.remaining;
-  container.replaceChildren(
-    h('p', { class: 'vac-heading', text: `Saldo ${summary.year} · días naturales` }),
-    h('div', { class: 'vac-stats' }, [
-      tile('Corresponden', summary.entitled, entitledDetail(summary)),
-      tile('Disfrutados', summary.taken, 'Hasta hoy'),
-      tile('Programados', summary.planned, 'A partir de mañana'),
-      tile(left < 0 ? 'Se ha pasado' : 'Quedan', Math.abs(left),
-        left < 0 ? plural(-left, 'día de más', 'días de más') : `Hasta el 31/12/${summary.year}`,
-        left < 0 ? 'vac-stat-over' : 'vac-stat-left'),
-    ]),
-  );
-}
-
-function renderPeriods(listEl, periods) {
-  listEl.replaceChildren(...(periods.length
-    ? periods.map(vacationItem)
-    : [h('li', { class: 'vac-empty', text: 'Todavía no tiene vacaciones registradas.' })]));
-}
 
 function renderOverview(els, overview) {
   renderSummary(els.summary, overview.summary);

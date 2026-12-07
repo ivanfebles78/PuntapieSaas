@@ -67,7 +67,7 @@ describe('TPV: reservas sin pagar', { skip: !TEST_DATABASE_URL && 'Falta TEST_DA
     const otra = await reservar([{ articulo_id: art.R1.id, cantidad: 1 }], { nombre: 'Luis' });
     assert.equal(otra.status, 409);
     assert.equal(otra.code, 'NOT_AVAILABLE');
-    assert.equal((await asesor('GET', '/api/reservas')).status, 200);
+    assert.equal((await asesor('GET', '/api/reservas')).status, 403, 'el Asesor no entra en reservas');
     assert.deepEqual((await elena('GET', '/api/tpv/hoy')).data.reservas, { activas: 1, vencen_hoy: 0, vencen_manana: 0 });
   });
 

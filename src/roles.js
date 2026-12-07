@@ -1,9 +1,10 @@
 // Roles de la aplicación. El Administrador ve y hace todo (incluido lo del
-// Empleado); el Asesor (p. ej. la gestoría) lo ve todo pero no cambia nada;
+// Empleado); el Asesor (p. ej. la gestoría) solo consulta caja diaria, gastos,
+// inventario y vacaciones (ver auth/role-access.js) y no cambia nada;
 // el Empleado tiene una vista limitada que se irá definiendo módulo a módulo.
 export const ROLES = Object.freeze({
   admin: { label: 'Administrador', description: 'Ve y hace todo, incluida la gestión del equipo.' },
-  asesor: { label: 'Asesor', description: 'Lo ve todo (también Admin) pero no puede cambiar nada.' },
+  asesor: { label: 'Asesor', description: 'Solo consulta la caja diaria, los gastos, el inventario y las vacaciones del equipo.' },
   empleado: { label: 'Empleado', description: 'Vista limitada al trabajo diario de la tienda.' },
 });
 
