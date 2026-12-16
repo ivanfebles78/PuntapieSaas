@@ -112,6 +112,16 @@ apuntan Administrador y Empleado; el Asesor solo lo ve; todo queda en el log.
 - Estadísticas usa estos datos: cada turno y método cuenta como ventas con sus clientes (tickets).
   Las **franjas horarias** esperan al TPV (no hay hora).
 
+## Admin › Banco (PSD2)
+
+Conexión de solo lectura con la cuenta de BBVA a través de Enable Banking (proveedor PSD2 autorizado). La app no puede mover dinero.
+
+- «Conectar BBVA» lleva a la web del banco: se entra como empresa con la clave de la banca online y se confirma en el móvil. Al volver, la app guarda la sesión, las cuentas autorizadas (el IBAN se enseña tapado) y hasta cuándo vale el permiso.
+- El permiso dura lo que deje el banco (BBVA: unos 90 días). Desde 14 días antes de caducar sale un aviso en la portada del Administrador para renovarlo.
+- Solo el Administrador ve esta sección; conectar y desconectar queda en el log de acciones.
+- Configuración en Railway: `ENABLE_BANKING_APP_ID` y `ENABLE_BANKING_PRIVATE_KEY`. En Enable Banking hay que autorizar la dirección de vuelta `APP_URL/app/admin/banco` y vincular la cuenta de BBVA desde su panel.
+- Próximas fases: lectura diaria de movimientos, emparejado con los pagos pendientes y justificantes.
+
 ## Estadísticas (un solo panel)
 
 - `/app/estadisticas?periodo=3m|6m|12m|anio` (y `&simular=1`).

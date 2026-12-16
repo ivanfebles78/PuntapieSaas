@@ -18,6 +18,7 @@ export const AUDIT_AREAS = Object.freeze({
   garantias: 'Garantías',
   reservas: 'Reservas',
   stock: 'Stock',
+  banco: 'Banco',
 });
 
 export const AUDIT_ACTIONS = Object.freeze({
@@ -43,6 +44,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   importar: 'Importación',
   recibir: 'Recepción de mercancía',
   anular: 'Anulación',
+  conectar: 'Conexión',
+  desconectar: 'Desconexión',
 });
 
 const MAX_TEXT = 500;

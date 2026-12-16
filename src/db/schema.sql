@@ -916,3 +916,27 @@ CREATE TABLE IF NOT EXISTS product_photos (
   data       BYTEA NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ===================== Banco (PSD2 vía Enable Banking) =====================
+-- Permiso de solo lectura sobre la cuenta: la sesión de Enable Banking, hasta
+-- cuándo vale y las cuentas autorizadas (uid, iban, nombre, moneda).
+CREATE TABLE IF NOT EXISTS bank_connections (
+  id          SERIAL PRIMARY KEY,
+  session_id  TEXT NOT NULL UNIQUE,
+  aspsp       TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'activa' CHECK (status IN ('activa', 'cerrada')),
+  valid_until TIMESTAMPTZ NOT NULL,
+  accounts    JSONB NOT NULL DEFAULT '[]',
+  created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at   TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS bank_connections_una_activa ON bank_connections ((true)) WHERE status = 'activa';
+
+-- «state» de un solo uso de cada autorización (protege la vuelta desde el banco).
+CREATE TABLE IF NOT EXISTS bank_auth_states (
+  state      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

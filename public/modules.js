@@ -126,6 +126,13 @@ export const MODULES = Object.freeze([
         to: 'antiguo',
       },
       {
+        slug: 'banco',
+        name: 'Banco',
+        icon: 'wallet',
+        summary: 'Conexión de solo lectura con la cuenta de BBVA: permiso, cuentas y cuándo hay que renovarlo.',
+        to: 'banco',
+      },
+      {
         slug: 'vacaciones',
         name: 'Vacaciones',
         icon: 'sun',

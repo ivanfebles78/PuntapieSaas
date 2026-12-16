@@ -1,4 +1,5 @@
 import { renderAntiguo } from './admin-antiguo.js';
+import { avisoBanco, renderBanco } from './admin-banco.js';
 import { renderCatalogo } from './admin-catalogo.js';
 import { renderAsistente } from './admin-correo.js';
 import { renderLog } from './admin-log.js';
@@ -31,6 +32,7 @@ const VIEWS = Object.freeze({
   log: renderLog,
   asistente: renderAsistente,
   antiguo: renderAntiguo,
+  banco: renderBanco,
   catalogo: renderCatalogo,
   caja: renderCaja,
   gastos: renderExpenses,
@@ -185,6 +187,12 @@ function renderHome(user) {
   // Una columna por módulo en escritorio: todos a la vista y del mismo tamaño.
   grid.style.setProperty('--modules', String(modules.length));
   main.replaceChildren(intro, grid);
+  // Administrador: aviso si el permiso del banco caduca pronto (no retrasa la portada).
+  if (user.role === 'admin') {
+    avisoBanco().then((aviso) => {
+      if (aviso && grid.isConnected) grid.before(aviso);
+    }).catch(() => {});
+  }
   crumb.textContent = '';
   document.title = 'Inicio · Puntapié';
   return intro.querySelector('h1');
@@ -248,6 +256,8 @@ export function renderShell(user, path) {
   // La consulta se conserva (p. ej. ?mes=2026-10) salvo las acciones de un solo uso.
   const kept = new URLSearchParams(url.search);
   kept.delete('accion');
+  // La vuelta del banco (Admin › Banco) trae un código de un solo uso: no se deja en la dirección.
+  ['code', 'state', 'error', 'error_description'].forEach((k) => kept.delete(k));
   const query = kept.size ? `?${kept}` : '';
 
   let heading;

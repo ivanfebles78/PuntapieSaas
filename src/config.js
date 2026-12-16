@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { leerClavePrivada } from './banco/cliente.js';
 
 const DEFAULT_PORT = 3000;
 const SESSION_DAYS = 30;
@@ -100,6 +101,20 @@ export const config = Object.freeze({
     usuario: readEnv('GESTIONGASTOS_USUARIO', '').trim(),
     clave: readEnv('GESTIONGASTOS_CLAVE', ''),
     hora: Number(readEnv('GESTIONGASTOS_HORA', '8')),
+  }),
+  // Banco por PSD2 (solo lectura) a través de Enable Banking. La app se registra
+  // en enablebanking.com; aquí van su id y su clave privada (PEM; vale en una
+  // línea con «\n»). La dirección de vuelta que hay que autorizar allí es
+  // APP_URL + /app/admin/banco.
+  banco: Object.freeze({
+    appId: readEnv('ENABLE_BANKING_APP_ID', '').trim(),
+    privateKey: leerClavePrivada(readEnv('ENABLE_BANKING_PRIVATE_KEY', '')),
+    url: readEnv('ENABLE_BANKING_URL', 'https://api.enablebanking.com').replace(/\/+$/, ''),
+    aspsp: readEnv('BANCO_NOMBRE', 'BBVA'),
+    pais: readEnv('BANCO_PAIS', 'ES'),
+    psuType: 'business',
+    // Días de permiso que se piden (si el banco deja menos, se usa su máximo).
+    diasPermiso: Number(readEnv('BANCO_DIAS_PERMISO', '180')),
   }),
   proveedores: Object.freeze({
     // CIF/NIF propios (Calzando Sueños): se ignoran al buscar el proveedor en un PDF.

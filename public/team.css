@@ -910,3 +910,55 @@
 }
 .ant-new [data-concepto] { flex: 1 1 160px; min-width: 0; }
 .ant-new [data-importe] { width: 110px; }
+
+/* ---------- Admin › Banco ---------- */
+.bank-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 24px;
+  border-left: 4px solid rgb(30 26 22 / 0.15);
+}
+
+.bank-card.is-ok { border-left-color: #3f8f5a; }
+.bank-card.is-warn { border-left-color: #c8901a; }
+.bank-card.is-bad { border-left-color: #9c3f2b; }
+
+.bank-state { margin: 0; font-size: 17px; font-weight: 800; }
+.bank-state.is-ok { color: #2f6e44; }
+.bank-state.is-warn { color: #85590c; }
+.bank-state.is-bad { color: #9c3f2b; }
+.bank-state.is-off { color: var(--espresso-soft); }
+
+.bank-note { margin: 6px 0 0; max-width: 60ch; color: var(--espresso-soft); font-size: 14px; }
+
+.bank-accounts { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.bank-accounts li { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+
+.bank-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.bank-card .btn-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.bank-card .btn-chip[disabled] { opacity: 0.55; cursor: not-allowed; }
+.bank-card .btn-chip-ghost { background: rgb(30 26 22 / 0.08); color: var(--espresso); }
+.bank-card .btn-chip-ghost:hover { background: rgb(30 26 22 / 0.14); }
+.bank-off { color: #9c3f2b; }
+
+.bank-steps { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+.bank-url { padding: 2px 6px; border-radius: 6px; background: rgb(30 26 22 / 0.07); font-size: 13px; word-break: break-all; }
+
+.bank-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #fdf0d2;
+  color: #85590c;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.bank-banner.is-bad { background: #f8e1da; color: #9c3f2b; }
+.bank-banner strong { margin-left: auto; text-decoration: underline; }
+.bank-banner:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }

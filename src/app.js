@@ -5,6 +5,7 @@ import { READ_ONLY_ROLES } from './roles.js';
 import { limitToAllowlist } from './auth/role-access.js';
 import { adminRouter } from './routes/admin.js';
 import { antiguoRouter } from './routes/antiguo.js';
+import { bancoRouter } from './routes/banco.js';
 import { authRouter } from './routes/auth.js';
 import { correoRouter } from './routes/correo.js';
 import { estadisticasRouter } from './routes/estadisticas.js';
@@ -22,7 +23,7 @@ const JSON_LIMIT = '64kb';
 const ALTA_STOCK = '/api/stock/alta/';
 const IMAGE_MAX_AGE = '30d';
 
-export function createApp({ pool, config, log = console, mailer = createMailer(config, log) }) {
+export function createApp({ pool, config, log = console, mailer = createMailer(config, log), bancoFetch = fetch }) {
   const app = express();
   app.disable('x-powered-by');
   // Railway pone un proxy TLS delante: necesario para cookies "secure" y rate limit por IP.
@@ -82,6 +83,8 @@ export function createApp({ pool, config, log = console, mailer = createMailer(c
 
   // Sistema antiguo (gestiondegastos): sincronización de ventas y gastos mientras se siga usando.
   app.use('/api/antiguo', ...guard, requireRole('admin', 'asesor'), antiguoRouter({ pool, config, log }));
+  // Banco (PSD2 vía Enable Banking): conectar la cuenta y ver el permiso. Solo el Administrador.
+  app.use('/api/banco', ...guard, requireRole('admin'), bancoRouter({ pool, config, log, fetchImpl: bancoFetch }));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ ok: false, error: 'Ruta no encontrada.' });
