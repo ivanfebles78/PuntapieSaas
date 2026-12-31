@@ -208,10 +208,12 @@ function renderDay() {
 
 async function recent() {
   const to = todayIso();
-  const res = await api('GET', `/api/ventas/dias?desde=${addDays(to, -RECENT_DAYS)}&hasta=${to}`);
+  // Solo días de este año: el año nuevo empieza de cero (los anteriores, en «Ingresos por año»).
+  const newYear = `${to.slice(0, 4)}-01-01`;
+  const days = Array.from({ length: RECENT_DAYS }, (_, i) => addDays(to, -i)).filter((day) => day >= newYear);
+  const res = await api('GET', `/api/ventas/dias?desde=${days.at(-1)}&hasta=${to}`);
   if (!res.ok) return;
   const byDay = new Map(res.data.map((x) => [x.day, x]));
-  const days = Array.from({ length: RECENT_DAYS }, (_, i) => addDays(to, -i));
   state.els.recent.replaceChildren(
     h('h2', { class: 'caja-recent-title', text: 'Últimos días' }),
     h('ul', { class: 'caja-recent' }, days.map((day) => {

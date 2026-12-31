@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import { HttpError } from '../http-error.js';
 import { facturasConVencimientosEntre } from '../proveedores/repo.js';
 import { todayInShop } from './vacation-balance.js';
@@ -203,14 +204,25 @@ export function summarize(items) {
   };
 }
 
+/** Primer mes que se enseña («AAAA-MM»): el mes en que la tienda pasó a ser nuestra. */
+export const firstVisibleMonth = (businessStart = config.businessStart) => (businessStart ? businessStart.slice(0, 7) : null);
+
+/** ¿Es de la tienda desde que es nuestra? Lo anterior era del dueño anterior y no se enseña. */
+function isOurs(item, businessStart = config.businessStart) {
+  if (!businessStart) return true;
+  return item.date ? item.date >= businessStart : item.month >= businessStart.slice(0, 7);
+}
+
 /** Primer mes con gastos («AAAA-MM-01»), o null si no hay ninguno. */
 export async function firstExpenseMonth(pool) {
   const result = await pool.query("SELECT to_char(min(start_month), 'YYYY-MM-DD') AS m FROM recurring_expenses");
-  return result.rows[0].m;
+  const { m } = result.rows[0];
+  const start = firstVisibleMonth();
+  return m && start && m < start ? `${start}-01` : m;
 }
 
 /**
- * Años con gastos: del primero al actual, y los posteriores en los que ya
+ * Años con gastos: del primero (nunca antes de que la tienda fuera nuestra) al actual, y los posteriores en los que ya
  * vence alguna factura de proveedor o empieza un gasto.
  */
 export async function expenseYears(pool, today = todayInShop()) {
@@ -219,8 +231,8 @@ export async function expenseYears(pool, today = todayInShop()) {
     UNION SELECT DISTINCT extract(year FROM du.due_date)::int
             FROM supplier_dues du JOIN supplier_docs d ON d.id = du.doc_id WHERE d.kind = 'factura'`)).rows.map((r) => r.y);
   const current = Number(today.slice(0, 4));
-  // Una fecha mal escrita (1926) no debe llenar la pantalla de años.
-  const first = Math.min(current, ...rows.filter((y) => y > current - MAX_PAST_YEARS));
+  const oldest = Number(firstVisibleMonth()?.slice(0, 4) ?? current - MAX_PAST_YEARS);
+  const first = Math.min(current, ...rows.filter((y) => y >= oldest));
   const past = Array.from({ length: current - first + 1 }, (_, i) => first + i);
   return [...past, ...rows.filter((y) => y > current).sort((a, b) => a - b)];
 }
@@ -232,7 +244,8 @@ export async function findExpenseItem(pool, expenseId, month) {
 
 /**
  * Gastos de un mes o de un rango de meses (máx. 24 en pantalla; la
- * exportación pasa su propio límite), con sus totales.
+ * exportación pasa su propio límite), con sus totales. Sin nada anterior a
+ * la fecha en que la tienda pasó a ser nuestra (igual que en Estadísticas).
  */
 export async function listExpenses(pool, fromMonth, toMonth = fromMonth, { maxMonths = MAX_RANGE_MONTHS } = {}) {
   if (toMonth < fromMonth) throw new HttpError(400, 'El mes final no puede ser anterior al inicial.', 'INVALID_RANGE');
@@ -246,10 +259,11 @@ export async function listExpenses(pool, fromMonth, toMonth = fromMonth, { maxMo
   const invoices = (await facturasConVencimientosEntre(pool, fromMonth, lastDay))
     .flatMap((d) => dueItems(d, fromMonth, lastDay, today))
     .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
-  const items = [];
+  const all = [];
   for (const month of months) {
-    items.push(...(await monthItems(pool, month)), ...invoices.filter((i) => `${i.month}-01` === month));
+    all.push(...(await monthItems(pool, month)), ...invoices.filter((i) => `${i.month}-01` === month));
   }
+  const items = all.filter((item) => isOurs(item));
   return { from: fromMonth.slice(0, 7), to: toMonth.slice(0, 7), items, totals: summarize(items) };
 }
 

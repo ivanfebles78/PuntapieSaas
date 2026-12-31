@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { config } from '../config.js';
 import { HttpError, httpErrorHandler } from '../http-error.js';
 import { sendStoredFile } from '../http-files.js';
 import { MAX_FILE_BYTES, addFile, deleteFile, getFile, readFileKind } from '../services/expense-files.js';
@@ -12,6 +13,7 @@ import {
   endExpense,
   findExpenseItem,
   firstExpenseMonth,
+  firstVisibleMonth,
   expenseYears,
   listExpenses,
   readCategory,
@@ -138,11 +140,16 @@ export function gastosRouter({ pool, log = console }) {
   router.get('/', handle(async (req, res) => {
     const from = readMonth(req.query.desde ?? req.query.mes);
     const to = req.query.hasta ? readMonth(req.query.hasta, 'El mes final') : from;
-    res.json({ ok: true, data: { ...(await listExpenses(pool, from, to)), years: await expenseYears(pool) } });
+    res.json({ ok: true, data: { ...(await listExpenses(pool, from, to)), years: await expenseYears(pool), firstMonth: firstVisibleMonth() } });
   }));
 
   router.post('/', handle(async (req, res) => {
     const expense = readNewExpense(req.body);
+    // Se guardaría, pero no se vería: mejor avisar (suele ser un año mal escrito).
+    const start = config.businessStart;
+    if (start && (expense.date ? expense.date < start : expense.startMonth.slice(0, 7) < start.slice(0, 7))) {
+      throw new HttpError(400, `La fecha es anterior al ${esDay(start)}, cuando la tienda pasó a ser vuestra. Revisa el año.`, 'BEFORE_START');
+    }
     const id = await createExpense(pool, { ...expense, userId: req.user.id });
     await audit(req, {
       area: 'gastos',

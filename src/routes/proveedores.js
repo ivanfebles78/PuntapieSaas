@@ -120,7 +120,7 @@ export function proveedoresRouter({ pool, config, log = console }) {
 
   router.get('/documentos', handle(async (req, res) => {
     const { tipo, proveedor_id: proveedorId, estado, q, desde, hasta } = req.query;
-    res.json({ ok: true, data: await listarDocumentos(pool, { tipo, proveedor_id: proveedorId, estado, q, desde, hasta }) });
+    res.json({ ok: true, data: await listarDocumentos(pool, { tipo, proveedor_id: proveedorId, estado, q, desde, hasta, soloNuestros: true }) });
   }));
 
   router.post('/documentos', canWrite, handle(async (req, res) => {
@@ -309,7 +309,7 @@ export function proveedoresRouter({ pool, config, log = console }) {
   }));
 
   router.get('/resumen', handle(async (_req, res) => {
-    res.json({ ok: true, data: await resumen(pool) });
+    res.json({ ok: true, data: await resumen(pool, undefined, { soloNuestros: true }) });
   }));
 
   // Calendario de pagos en PDF: 3, 6 o 9 meses contando el actual.
@@ -328,7 +328,7 @@ export function proveedoresRouter({ pool, config, log = console }) {
 
   router.get('/export.csv', handle(async (req, res) => {
     const tipo = req.query.tipo === 'pedido' ? 'pedido' : req.query.tipo === 'factura' ? 'factura' : undefined;
-    const docs = await listarDocumentos(pool, { tipo });
+    const docs = await listarDocumentos(pool, { tipo, soloNuestros: true });
     const eur = (c) => (c / 100).toFixed(2).replace('.', ',');
     const filas = [['Tipo', 'Proveedor', 'Número', 'Fecha', 'Total', 'Pendiente', 'Estado', 'Vencimientos', 'Pedidos', 'Albaranes', 'Fecha entrega', 'Forma de pago']];
     for (const d of docs) {

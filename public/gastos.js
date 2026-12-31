@@ -180,6 +180,9 @@ function syncControls() {
   root.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
   root.querySelectorAll('[data-when]').forEach((el) => { el.hidden = el.dataset.when !== state.mode; });
   syncYearPicker(root, [...(state.data.years ?? []), yearOf(state.from)], state.mode === 'anio' ? [yearOf(state.from)] : []);
+  const { firstMonth } = state.data;
+  root.querySelector('[data-shift="-1"]').disabled = Boolean(firstMonth) && state.from <= firstMonth;
+  root.querySelectorAll('[data-range]').forEach((input) => { input.min = firstMonth ?? ''; });
   root.querySelector('[data-month-label]').textContent = monthLabel(state.from);
   root.querySelector('[data-range="from"]').value = state.from;
   root.querySelector('[data-range="to"]').value = state.to;
@@ -363,6 +366,9 @@ async function load() {
   const res = await api('GET', `/api/gastos?${query}`);
   if (request !== state.request) return; // ya se ha pedido otro periodo
   if (!res.ok) return void showToast(res.error, { tone: 'error' });
+  // Antes de que la tienda fuera nuestra no hay nada que ver.
+  const { firstMonth } = res.data;
+  if (firstMonth && state.to < firstMonth) return void setPeriod('mes', firstMonth);
   state.data = res.data;
   history.replaceState(history.state, '', `${BASE_PATH}?${state.mode === 'anio' ? `anio=${yearOf(state.from)}` : query}`);
   return void render();

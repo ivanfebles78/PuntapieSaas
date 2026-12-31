@@ -209,7 +209,7 @@ function goals({ days, byDay, today, targets }) {
  * @param {string[]} [input.days]  días que cuentan, en orden (uno o varios años); por defecto, de `from` a hoy
  * @param {string} [input.from]  primer día del periodo, si no se pasa `days`
  * @param {string} input.today  hoy
- * @param {object[]} [input.currentSales]  ventas del año y la semana en curso, para «Hoy», «Esta semana» y «Este mes»
+ * @param {object[]} [input.currentSales]  ventas del año en curso, para «Hoy», «Esta semana» y «Este mes»
  */
 export function computeStats({ sales: allSales, expensesByMonth = {}, targets, from, today, days = daysBetween(from, today), currentSales = allSales }) {
   const sales = allSales.filter(isRevenue);
@@ -219,7 +219,9 @@ export function computeStats({ sales: allSales, expensesByMonth = {}, targets, f
   const nowByDay = groupByDay(currentSales.filter(isRevenue));
   const sum = (list, from = nowByDay) => list.reduce((t, d) => t + (from.get(d)?.cents ?? 0), 0);
 
-  const thisWeek = daysBetween(weekStart(today), today);
+  // El año nuevo empieza de cero: la semana no arrastra los días de diciembre.
+  const newYear = `${today.slice(0, 4)}-01-01`;
+  const thisWeek = daysBetween([weekStart(today), newYear].sort().at(-1), today);
   const thisMonth = daysBetween(`${monthOf(today)}-01`, today);
   const totalCents = sum(days, byDay);
   const tickets = sales.reduce((t, s) => t + countOf(s), 0);

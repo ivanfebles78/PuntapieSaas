@@ -2,6 +2,7 @@
 // «Control de facturas» (FacturasPuntaPie) manteniendo su contrato: importes en
 // céntimos enteros, fechas «YYYY-MM-DD» y los mismos nombres de campo, para que
 // el cálculo de estado, la previsión y el calendario en PDF se usen tal cual.
+import { config } from '../config.js';
 import { HttpError } from '../http-error.js';
 import { todayInShop } from '../services/vacation-balance.js';
 import { calcularEstado, importePendiente } from './domain/estado.js';
@@ -12,6 +13,11 @@ const MAX_CENTS = 100_000_000; // 1.000.000,00 €
 const MAX_ID = 2_147_483_647;
 const ORPHAN_GRACE = "INTERVAL '10 minutes'";
 const hoyTienda = () => todayInShop();
+const INICIO = config.businessStart || '0001-01-01';
+// Documento de la tienda desde que es nuestra: su último vencimiento, su entrega o su
+// fecha no son anteriores al inicio. Lo del dueño anterior se guarda, pero no se enseña.
+const esNuestro = (param) => `COALESCE(GREATEST(d.doc_date, d.delivery_date,
+  (SELECT max(x.due_date) FROM supplier_dues x WHERE x.doc_id = d.id)), CURRENT_DATE) >= ${param}::date`;
 
 export class DuplicateError extends HttpError {
   constructor(message) {
@@ -146,13 +152,13 @@ export async function obtenerOCrearProveedor(db, { nombre, cif }) {
 export async function listarProveedores(db) {
   const result = await db.query(`
     SELECT s.id, s.name, s.cif, s.notes, s.direct_debit,
-      (SELECT count(*)::int FROM supplier_docs d WHERE d.supplier_id = s.id AND d.kind = 'factura') AS facturas,
-      (SELECT count(*)::int FROM supplier_docs d WHERE d.supplier_id = s.id AND d.kind = 'pedido') AS pedidos,
-      (SELECT COALESCE(sum(d.total_cents), 0)::int FROM supplier_docs d WHERE d.supplier_id = s.id AND d.kind = 'factura') AS facturado_cent,
+      (SELECT count(*)::int FROM supplier_docs d WHERE d.supplier_id = s.id AND d.kind = 'factura' AND ${esNuestro('$1')}) AS facturas,
+      (SELECT count(*)::int FROM supplier_docs d WHERE d.supplier_id = s.id AND d.kind = 'pedido' AND ${esNuestro('$1')}) AS pedidos,
+      (SELECT COALESCE(sum(d.total_cents), 0)::int FROM supplier_docs d WHERE d.supplier_id = s.id AND d.kind = 'factura' AND ${esNuestro('$1')}) AS facturado_cent,
       (SELECT COALESCE(sum(du.amount_cents), 0)::int FROM supplier_dues du
          JOIN supplier_docs d ON d.id = du.doc_id LEFT JOIN supplier_payments p ON p.due_id = du.id
-        WHERE d.supplier_id = s.id AND d.kind = 'factura' AND p.id IS NULL) AS pendiente_cent
-    FROM suppliers s ORDER BY lower(s.name)`);
+        WHERE d.supplier_id = s.id AND d.kind = 'factura' AND p.id IS NULL AND ${esNuestro('$1')}) AS pendiente_cent
+    FROM suppliers s ORDER BY lower(s.name)`, [INICIO]);
   return result.rows.map((r) => ({
     id: r.id, nombre: r.name, cif: r.cif, notas: r.notes, domiciliado: r.direct_debit,
     facturas: r.facturas, pedidos: r.pedidos, facturado_cent: r.facturado_cent, pendiente_cent: r.pendiente_cent,
@@ -368,7 +374,11 @@ export async function obtenerDocumento(db, id, hoy = hoyTienda()) {
   return doc;
 }
 
-/** Filtros: { tipo, proveedor_id, estado, q, desde, hasta } (como el original). */
+/**
+ * Filtros: { tipo, proveedor_id, estado, q, desde, hasta } (como el original) y
+ * `soloNuestros`: sin lo del dueño anterior, salvo que se busque por texto
+ * (así se encuentra una factura guardada con el año mal escrito).
+ */
 export async function listarDocumentos(db, filtros = {}, hoy = hoyTienda()) {
   const where = [];
   const params = [];
@@ -377,6 +387,7 @@ export async function listarDocumentos(db, filtros = {}, hoy = hoyTienda()) {
   if (filtros.proveedor_id && Number.isInteger(Number(filtros.proveedor_id)) && Number(filtros.proveedor_id) <= MAX_ID) add('d.supplier_id = ?', Number(filtros.proveedor_id));
   if (filtros.desde && fechaValida(filtros.desde)) add('d.doc_date >= ?', filtros.desde);
   if (filtros.hasta && fechaValida(filtros.hasta)) add('d.doc_date <= ?', filtros.hasta);
+  if (filtros.soloNuestros && !filtros.q) add(esNuestro('?'), INICIO);
   if (filtros.q) {
     const like = `%${String(filtros.q).slice(0, 100).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     add('(d.number ILIKE ? OR s.name ILIKE ? OR d.orders::text ILIKE ? OR d.delivery_notes::text ILIKE ? OR d.notes ILIKE ?)', like);
@@ -637,8 +648,8 @@ export async function vencimientosPendientes(db) {
       JOIN supplier_docs d ON d.id = du.doc_id
       JOIN suppliers s ON s.id = d.supplier_id
       LEFT JOIN supplier_payments p ON p.due_id = du.id
-     WHERE d.kind = 'factura' AND p.id IS NULL
-     ORDER BY du.due_date, du.id`)).rows;
+     WHERE d.kind = 'factura' AND p.id IS NULL AND du.due_date >= $1
+     ORDER BY du.due_date, du.id`, [INICIO])).rows;
 }
 
 export async function vencimientosParaCalendario(db, { desde, hasta }) {
@@ -652,12 +663,13 @@ export async function vencimientosParaCalendario(db, { desde, hasta }) {
       JOIN suppliers s ON s.id = d.supplier_id
       LEFT JOIN supplier_payments p ON p.due_id = du.id
      WHERE d.kind = 'factura' AND (du.due_date BETWEEN $1 AND $2 OR (p.id IS NULL AND du.due_date < $1))
-     ORDER BY du.due_date, s.name`, [desde, hasta])).rows;
+       AND du.due_date >= $3
+     ORDER BY du.due_date, s.name`, [desde, hasta, INICIO])).rows;
 }
 
-export async function resumen(db, hoy = hoyTienda()) {
-  const facturas = await listarDocumentos(db, { tipo: 'factura' }, hoy);
-  const pedidos = await listarDocumentos(db, { tipo: 'pedido' }, hoy);
+export async function resumen(db, hoy = hoyTienda(), { soloNuestros = false } = {}) {
+  const facturas = await listarDocumentos(db, { tipo: 'factura', soloNuestros }, hoy);
+  const pedidos = await listarDocumentos(db, { tipo: 'pedido', soloNuestros }, hoy);
   const cuenta = (arr, estado) => arr.filter((d) => d.estado === estado).length;
   return {
     facturas: facturas.length,

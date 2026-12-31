@@ -2,8 +2,8 @@ import { config } from '../config.js';
 import { HttpError } from '../http-error.js';
 import { listExpenses } from './expenses.js';
 import { readCents } from './money.js';
-import { availableYears, notBeforeStart, nowInShop, periodStart, resolvePeriod, statsStart, yearRange } from './stats-period.js';
-import { computeStats, daysBetween, weekStart, yearProgress } from './stats.js';
+import { availableYears, nowInShop, periodStart, resolvePeriod, statsStart, yearRange } from './stats-period.js';
+import { computeStats, daysBetween, yearProgress } from './stats.js';
 import { simulateExpenses, simulateSales, simulateSupplierItems } from './stats-sim.js';
 import { computeSupplierSpend } from './supplier-spend.js';
 import { allSchedules } from './schedules.js';
@@ -180,10 +180,9 @@ export async function salesStats(pool, { period = 'anio', years, simulate = fals
   const expenses = simulate
     ? { byMonth: simulateExpenses(months), items: simulateSupplierItems(months) }
     : await realExpenses(pool, ranges);
-  // Hoy, esta semana (puede empezar en diciembre) y el año en curso, sea cual sea el periodo.
+  // Hoy, esta semana, este mes y el año en curso, sea cual sea el periodo.
   const yearFrom = statsStart('anio', today);
-  const currentFrom = [yearFrom, notBeforeStart(weekStart(today))].sort()[0];
-  const currentSales = await loadSales(pool, [{ from: currentFrom, to: today }], when);
+  const currentSales = await loadSales(pool, [{ from: yearFrom, to: today }], when);
   const stats = computeStats({
     sales, currentSales, targets, today, expensesByMonth: expenses.byMonth, days: ranges.flatMap(({ from, to }) => daysBetween(from, to)),
   });

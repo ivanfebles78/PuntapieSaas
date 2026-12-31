@@ -51,6 +51,8 @@ contraseña y recuperación de contraseña por correo). Roles y módulos llegar�
 
 ## Gastos (una sola tabla)
 
+- Nada anterior al **16/04/2026** (`BUSINESS_START`): lo del dueño anterior no se enseña, ni aquí ni en el gestor de
+  proveedores (sigue guardado; una factura se encuentra buscándola por su número). Un gasto con fecha anterior se rechaza.
 - Sin submenús: `/app/gastos?mes=AAAA-MM` (o `?desde=AAAA-MM&hasta=AAAA-MM`, hasta 24 meses).
 - **Año completo**: un botón por año (`?anio=AAAA`), con sus totales y su exportación aparte. Salen los años con
   gastos, el actual y los siguientes en los que ya venza alguna factura (`years` en `GET /api/gastos`).
@@ -129,6 +131,7 @@ Conexión de solo lectura con la cuenta de BBVA a través de Enable Banking (pro
 ## Estadísticas (un solo panel)
 
 - `/app/estadisticas?anios=2026` o varios, `?anios=2026,2027`; o `?periodo=3m|6m|12m` (y `&simular=1`).
+- El 1 de enero todo empieza de cero, también «Esta semana».
 - **Por años**: cada año va del 1 de enero (2026, del 16/04) al 31/12 o a hoy, y el año nuevo aparece solo. Con uno
   cerrado se ve su resultado frente al objetivo anual; con varios, el total y una **comparación** año contra año.
   La semana partida por el cambio de año no cuenta en las semanas cumplidas si solo se ve uno de los dos.

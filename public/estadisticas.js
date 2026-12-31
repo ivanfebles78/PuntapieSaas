@@ -263,6 +263,8 @@ function profitSummary() {
 function drawCharts() {
   const d = state.data;
   const c = state.els.charts;
+  // La primera semana de un año empieza el día 1, no en diciembre.
+  const weekFrom = (w) => (w.weekStart < d.period.from ? d.period.from : w.weekStart);
   // La línea es el objetivo de este mes; cada barra se compara con el de su mes.
   const t = d.currentTargets ?? d.targets;
   barChart(c.daily, {
@@ -281,10 +283,10 @@ function drawCharts() {
     format: axisEuros,
     target: { value: t.weeklyCents, label: `Objetivo ${eurosShort(t.weeklyCents)}` },
     bars: d.weekly.map((w) => ({
-      label: dayLabel(w.weekStart),
+      label: dayLabel(weekFrom(w)),
       value: w.cents,
       tone: w.cents >= (w.targetCents ?? t.weeklyCents) ? null : 'soft',
-      tooltip: [weekLabel(w.weekStart), formatEuros(w.cents), `${count.format(w.tickets)} ventas`],
+      tooltip: [weekLabel(weekFrom(w)), formatEuros(w.cents), `${count.format(w.tickets)} ventas`],
     })),
   });
   divergingBarChart(c.profit, {
@@ -338,7 +340,7 @@ function drawCharts() {
     title: 'Clientes por semana',
     format: (v) => String(Math.round(v)),
     height: 220,
-    bars: d.weekly.map((w) => ({ label: dayLabel(w.weekStart), value: w.tickets, tone: 'clients', tooltip: [weekLabel(w.weekStart), `${w.tickets} clientes (ventas)`] })),
+    bars: d.weekly.map((w) => ({ label: dayLabel(weekFrom(w)), value: w.tickets, tone: 'clients', tooltip: [weekLabel(weekFrom(w)), `${w.tickets} clientes (ventas)`] })),
   });
   // Las ventas de la caja diaria van por turno, sin hora: las franjas llegan con el TPV.
   if (!d.hours.rows.length) {

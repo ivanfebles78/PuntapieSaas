@@ -78,7 +78,9 @@ function filePath(file, expenseName) {
  */
 export async function buildExpensesExport(pool, { from, to }) {
   const { items, totals } = await listExpenses(pool, from, to, { maxMonths: MAX_EXPORT_MONTHS });
-  const files = await expenseFiles(pool, from, to);
+  // Solo los documentos de los gastos que salen en la tabla.
+  const shown = new Set(items.map((i) => `${i.id}|${i.month}`));
+  const files = (await expenseFiles(pool, from, to)).filter((f) => shown.has(`${f.expense_id}|${f.month}`));
   const names = new Map(items.filter((i) => !i.source).map((i) => [i.id, i.name]));
   // Facturas de proveedores: su PDF y sus justificantes salen del gestor de pagos a proveedores.
   const invoicePath = (item, f) => `facturas/${item.month}/${safeName(item.name)}/fra-${item.docId} - ${safeName(f.filename, 120)}`;

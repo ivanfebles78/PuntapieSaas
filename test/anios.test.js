@@ -38,13 +38,13 @@ describe('elegir años', () => {
     assert.deepEqual(s.period, { from: '2026-12-21', to: '2026-12-31' });
   });
 
-  test('«Esta semana» suma los días de diciembre aunque se vea solo el año nuevo', () => {
+  test('el año nuevo empieza de cero: «Esta semana» no arrastra diciembre', () => {
     const sale = (day, cents) => ({ at: `${day}T11:00`, cents, method: 'tarjeta' });
     const s = computeStats({
       sales: [sale('2027-01-02', 2000)], currentSales: [sale('2026-12-29', 5000), sale('2027-01-02', 2000)],
       targets: TARGETS, days: daysBetween('2027-01-01', '2027-01-02'), today: '2027-01-02',
     });
-    assert.equal(s.kpis.week.cents, 7000);
+    assert.equal(s.kpis.week.cents, 2000);
     assert.equal(s.kpis.month.cents, 2000);
     assert.equal(s.kpis.total.cents, 2000);
   });
@@ -130,6 +130,12 @@ describe('contabilidad separada por años', { skip: !TEST_DATABASE_URL && 'Falta
     assert.equal((await yearIncome(ctx.pool, undefined, { now: NOW })).totalCents, 30000);
   });
 
+  test('el 2 de enero las ventas del año nuevo están a cero', async () => {
+    const s = await salesStats(ctx.pool, { now: new Date('2027-01-02T12:00:00Z') });
+    assert.deepEqual([s.kpis.week.cents, s.kpis.month.cents, s.year.cents, s.kpis.total.cents], [0, 0, 0, 0]);
+    assert.equal((await yearIncome(ctx.pool, undefined, { now: new Date('2027-01-02T12:00:00Z') })).totalCents, 0);
+  });
+
   test('rutas: años no válidos se rechazan y Gastos dice qué años tiene', async () => {
     const current = Number(nowInShop().day.slice(0, 4));
     assert.equal((await admin('GET', `/api/estadisticas?anios=${current}`)).status, 200);
@@ -143,5 +149,32 @@ describe('contabilidad separada por años', { skip: !TEST_DATABASE_URL && 'Falta
     assert.deepEqual(gastos.items.map((i) => i.name), ['Rótulo']);
     assert.ok(gastos.years.includes(2026) && gastos.years.includes(2027));
     assert.deepEqual((await admin('GET', '/api/gastos?desde=2027-01&hasta=2027-12')).data.items.map((i) => i.name), ['Estantería']);
+  });
+
+  test('nada de antes de que la tienda fuera nuestra', async () => {
+    await ctx.pool.query("INSERT INTO recurring_expenses (name, kind, category, start_month) VALUES ('Seguro antiguo', 'variable', 'recurrente', '2025-01-01')");
+    await ctx.pool.query("INSERT INTO recurring_expenses (name, kind, category, start_month, end_month, expense_date) VALUES ('Compra antigua', 'unico', 'esporadico', '2026-04-01', '2026-04-01', '2026-04-03')");
+    const factura = (numero, fecha, vence) => admin('POST', '/api/proveedores/documentos', {
+      tipo: 'factura', proveedor: { nombre: 'Proveedor Ejemplo', cif: 'B90000009' }, numero, fecha, total_cent: 1000, vencimientos: [{ fecha: vence, importe_cent: 1000 }],
+    });
+    assert.equal((await factura('VIEJA-1', '2025-09-01', '2025-10-01')).status, 201);
+    assert.equal((await factura('NUEVA-1', '2026-03-20', '2026-05-20')).status, 201);
+
+    const old = (await admin('GET', '/api/gastos?desde=2025-01&hasta=2025-12')).data;
+    assert.equal(old.items.length, 0);
+    assert.ok(!old.years.includes(2025), String(old.years));
+    assert.equal(old.firstMonth, '2026-04');
+    const y2026 = (await admin('GET', '/api/gastos?desde=2026-01&hasta=2026-12')).data;
+    assert.equal(y2026.items.filter((i) => i.name === 'Seguro antiguo').length, 9, 'de abril a diciembre');
+    assert.ok(!y2026.items.some((i) => i.name === 'Compra antigua'));
+
+    const numeros = async (q = '') => (await admin('GET', `/api/proveedores/documentos?tipo=factura${q}`)).data.map((d) => d.numero);
+    assert.deepEqual(await numeros(), ['NUEVA-1']);
+    assert.deepEqual(await numeros('&q=VIEJA'), ['VIEJA-1'], 'buscándola por su número sí aparece');
+    assert.equal((await admin('GET', '/api/proveedores/resumen')).data.facturas, 1);
+    assert.equal((await admin('GET', '/api/proveedores/lista')).data.find((p) => p.nombre === 'Proveedor Ejemplo').pendiente_cent, 1000);
+
+    const typo = await admin('POST', '/api/gastos', { name: 'X', category: 'esporadico', amount: '5', date: '2025-12-30' });
+    assert.equal(typo.code, 'BEFORE_START');
   });
 });
