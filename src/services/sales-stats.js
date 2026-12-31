@@ -2,11 +2,14 @@ import { config } from '../config.js';
 import { HttpError } from '../http-error.js';
 import { listExpenses } from './expenses.js';
 import { readCents } from './money.js';
-import { computeStats, yearProgress } from './stats.js';
+import { availableYears, notBeforeStart, nowInShop, periodStart, resolvePeriod, statsStart, yearRange } from './stats-period.js';
+import { computeStats, daysBetween, weekStart, yearProgress } from './stats.js';
 import { simulateExpenses, simulateSales, simulateSupplierItems } from './stats-sim.js';
 import { computeSupplierSpend } from './supplier-spend.js';
 import { allSchedules } from './schedules.js';
 import { buildStaffing, computeStaffStats, simulatedSchedules } from './staff-stats.js';
+
+export { nowInShop, periodStart, statsStart };
 
 const SHOP_TIME_ZONE = 'Atlantic/Canary';
 const TARGETS_KEY = 'sales_targets';
@@ -14,33 +17,6 @@ const TARGETS_KEY = 'sales_targets';
 const MONTH_TARGETS_KEY = 'sales_targets_by_month';
 const MONTH_PATTERN = /^20\d{2}-(0[1-9]|1[0-2])$/;
 export const DEFAULT_TARGETS = Object.freeze({ dailyCents: 50000, weeklyCents: 300000, monthlyCents: 1200000 });
-export const PERIODS = Object.freeze({ '3m': 3, '6m': 6, '12m': 12, anio: null });
-
-/** Fecha y hora actuales en la tienda: { day: 'YYYY-MM-DD', time: 'HH:MM' }. */
-export function nowInShop(now = new Date()) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-    timeZone: SHOP_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(now).map((p) => [p.type, p.value]));
-  return { day: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
-}
-
-/** Primer día del periodo: N meses naturales hasta el actual, o el año en curso. */
-export function periodStart(period, today) {
-  if (!(period in PERIODS)) throw new HttpError(400, 'Periodo no válido (3m, 6m, 12m o anio).', 'INVALID_PERIOD');
-  const [year, month] = today.split('-').map(Number);
-  if (PERIODS[period] === null) return `${year}-01-01`;
-  const start = new Date(Date.UTC(year, month - PERIODS[period], 1));
-  return start.toISOString().slice(0, 10);
-}
-
-/**
- * Primer día que cuenta: el del periodo o, si es anterior, el día en que la
- * tienda pasó a ser nuestra (lo de antes era del dueño anterior).
- */
-export function statsStart(period, today, businessStart = config.businessStart) {
-  const from = periodStart(period, today);
-  return businessStart && from < businessStart ? businessStart : from;
-}
 
 /* ---------- Objetivos ---------- */
 
@@ -120,7 +96,8 @@ export async function saveTargets(pool, targets, userId) {
 
 /* ---------- Datos reales ---------- */
 
-async function realSales(pool, from, to) {
+/** Ventas (TPV y caja diaria) entre dos días, en hora de la tienda. */
+export async function realSales(pool, from, to) {
   const result = await pool.query(
     `SELECT to_char(sold_at AT TIME ZONE $3, 'YYYY-MM-DD"T"HH24:MI') AS at, total_cents, payment_method
        FROM sales
@@ -148,7 +125,7 @@ async function realSales(pool, from, to) {
 }
 
 /** Gastos del periodo por mes y las filas sueltas (para el gasto por proveedor). */
-async function realExpenses(pool, from, to) {
+async function rangeExpenses(pool, from, to) {
   const { items } = await listExpenses(pool, from.slice(0, 7) + '-01', to.slice(0, 7) + '-01', { maxMonths: 240 });
   // Los gastos con fecha anterior al inicio (p. ej. del dueño anterior) no cuentan.
   const counted = items.filter((item) => !item.date || item.date >= from);
@@ -157,30 +134,72 @@ async function realExpenses(pool, from, to) {
   return { byMonth, items: counted };
 }
 
+/** Gastos de todos los tramos juntos (nunca comparten mes: cada tramo es un año). */
+async function realExpenses(pool, ranges) {
+  const parts = [];
+  for (const { from, to } of ranges) parts.push(await rangeExpenses(pool, from, to));
+  return { byMonth: Object.assign({}, ...parts.map((p) => p.byMonth)), items: parts.flatMap((p) => p.items) };
+}
+
+/** Ventas de todos los tramos. Un año ya cerrado se simula entero, no hasta la hora actual. */
+async function loadSales(pool, ranges, { today, time, simulate }) {
+  const parts = [];
+  for (const { from, to } of ranges) {
+    parts.push(simulate ? simulateSales(from, to, to === today ? time : undefined) : await realSales(pool, from, to));
+  }
+  return parts.flat();
+}
+
+/** Cada año elegido por separado: ventas, gastos, beneficio y objetivo. */
+function yearTotals({ years, monthly, sales, targets, today }) {
+  return years.map((year) => {
+    const { from, to } = yearRange(year, today);
+    const months = monthly.filter((m) => m.month.startsWith(String(year)));
+    const sum = (key) => months.reduce((t, m) => t + m[key], 0);
+    return {
+      ...yearProgress({ sales, targets, from, today: to }),
+      closed: to < today && to.endsWith('-12-31'),
+      expensesCents: sum('expensesCents'),
+      profitCents: sum('profitCents'),
+      tickets: sum('tickets'),
+    };
+  });
+}
+
 /**
- * Estadísticas del periodo. Con `simulate`, ventas y gastos se generan al
+ * Estadísticas del periodo o de los años elegidos. Con `simulate`, ventas y gastos se generan al
  * vuelo (los objetivos sí son los reales); sin él, salen de la base de datos.
  */
-export async function salesStats(pool, { period = 'anio', simulate = false, now = new Date() } = {}) {
+export async function salesStats(pool, { period = 'anio', years, simulate = false, now = new Date() } = {}) {
   const { day: today, time } = nowInShop(now);
-  const from = statsStart(period, today);
+  const { years: selectedYears, ranges } = resolvePeriod({ period, years }, today);
   const targets = await getTargets(pool);
-  const sales = await loadSales(pool, { from, today, time, simulate });
-  const months = monthsList(from, today);
+  const when = { today, time, simulate };
+  const sales = await loadSales(pool, ranges, when);
+  const months = ranges.flatMap(({ from, to }) => monthsList(from, to));
   const expenses = simulate
     ? { byMonth: simulateExpenses(months), items: simulateSupplierItems(months) }
-    : await realExpenses(pool, from, today);
-  const expensesByMonth = expenses.byMonth;
-  // El año en curso, aunque el periodo elegido sea más corto.
+    : await realExpenses(pool, ranges);
+  // Hoy, esta semana (puede empezar en diciembre) y el año en curso, sea cual sea el periodo.
   const yearFrom = statsStart('anio', today);
-  const yearSales = from <= yearFrom ? sales : await loadSales(pool, { from: yearFrom, today, time, simulate });
+  const currentFrom = [yearFrom, notBeforeStart(weekStart(today))].sort()[0];
+  const currentSales = await loadSales(pool, [{ from: currentFrom, to: today }], when);
+  const stats = computeStats({
+    sales, currentSales, targets, today, expensesByMonth: expenses.byMonth, days: ranges.flatMap(({ from, to }) => daysBetween(from, to)),
+  });
+  const totals = selectedYears ? yearTotals({ years: selectedYears, monthly: stats.monthly, sales, targets, today }) : [];
+  const thisYear = { ...yearProgress({ sales: currentSales, targets, from: yearFrom, today }), closed: false };
   return {
     simulated: simulate,
-    period,
+    selectedYears,
+    years: availableYears(today),
+    includesToday: ranges.at(-1).to === today,
     businessStart: config.businessStart,
     hasRealSales: simulate ? null : sales.length > 0,
-    ...computeStats({ sales, expensesByMonth, targets, from, today }),
-    year: yearProgress({ sales: yearSales, targets, from: yearFrom, today }),
+    ...stats,
+    // Con un solo año, su objetivo; con varios se comparan en yearTotals.
+    year: !selectedYears ? thisYear : totals.length === 1 ? totals[0] : null,
+    yearTotals: totals,
     suppliers: computeSupplierSpend(expenses.items, months),
   };
 }
@@ -193,10 +212,6 @@ function monthsList(from, to) {
     if (month > to.slice(0, 7)) return months;
     months.push(month);
   }
-}
-
-function loadSales(pool, { from, today, time, simulate }) {
-  return simulate ? simulateSales(from, today, time) : realSales(pool, from, today);
 }
 
 /** Datos de turnos para saber quién estaba en cada turno del periodo. */
@@ -233,17 +248,18 @@ async function loadStaffing(pool, from, simulate) {
 }
 
 /** Ventas por empleado según los turnos en los que estaba. */
-export async function staffStats(pool, { period = 'anio', simulate = false, now = new Date() } = {}) {
+export async function staffStats(pool, { period = 'anio', years, simulate = false, now = new Date() } = {}) {
   const { day: today, time } = nowInShop(now);
-  const from = statsStart(period, today);
-  const sales = await loadSales(pool, { from, today, time, simulate });
-  const { team, simulatedTeam, staffing } = await loadStaffing(pool, from, simulate);
+  const { years: selectedYears, ranges } = resolvePeriod({ period, years }, today);
+  const sales = await loadSales(pool, ranges, { today, time, simulate });
+  const { team, simulatedTeam, staffing } = await loadStaffing(pool, ranges[0].from, simulate);
   return {
     simulated: simulate,
     simulatedTeam,
-    period,
-    from,
-    to: today,
+    selectedYears,
+    years: availableYears(today),
+    from: ranges[0].from,
+    to: ranges.at(-1).to,
     hasRealSales: simulate ? null : sales.length > 0,
     hasSchedules: team.length > 0,
     ...computeStaffStats({ sales, members: team.map(({ id, name, active }) => ({ id, name, active })), staffing }),
@@ -251,11 +267,11 @@ export async function staffStats(pool, { period = 'anio', simulate = false, now 
 }
 
 /** Todo lo necesario para exportar las ventas del periodo (reales o simuladas). */
-export async function salesExportData(pool, { period = 'anio', simulate = false, now = new Date() } = {}) {
+export async function salesExportData(pool, { period = 'anio', years, simulate = false, now = new Date() } = {}) {
   const { day: today, time } = nowInShop(now);
-  const from = statsStart(period, today);
-  const sales = await loadSales(pool, { from, today, time, simulate });
-  const { team, staffing } = await loadStaffing(pool, from, simulate);
+  const { ranges } = resolvePeriod({ period, years }, today);
+  const sales = await loadSales(pool, ranges, { today, time, simulate });
+  const { team, staffing } = await loadStaffing(pool, ranges[0].from, simulate);
   const staff = computeStaffStats({ sales, members: team.map(({ id, name, active }) => ({ id, name, active })), staffing });
-  return { sales, team, staffing, staff, targets: await getTargets(pool), simulated: simulate, from, to: today };
+  return { sales, team, staffing, staff, targets: await getTargets(pool), simulated: simulate, ranges };
 }

@@ -5,7 +5,7 @@
 // facturas de proveedor), Stock › Inventario y las vacaciones del equipo.
 // Nada de estadísticas, TPV, recepción, catálogo, log, aperturas ni correo.
 const ASESOR_GET = Object.freeze([
-  /^\/api\/ventas\/(dias|dia\/[^/]+)$/,
+  /^\/api\/ventas\/(dias|ingresos|dia\/[^/]+)$/,
   /^\/api\/gastos(\/.*)?$/,
   /^\/api\/proveedores(\/.*)?$/,
   /^\/api\/stock\/(inventario|tipos|marcas|fotos|sugerencias)$/,

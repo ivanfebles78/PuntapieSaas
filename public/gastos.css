@@ -694,6 +694,8 @@
   outline-offset: 2px;
 }
 
+.year-picker { gap: 3px; }
+
 .segmented-sm button {
   padding: 7px 12px;
   font-size: 12.5px;

@@ -24,7 +24,7 @@ describe('rol Asesor: caja diaria, gastos, inventario y vacaciones, sin cambiar 
   });
 
   test('puede consultar caja diaria, gastos, inventario y vacaciones', async () => {
-    for (const path of ['/api/ventas/dia/2026-10-22', '/api/ventas/dias?desde=2026-10-01&hasta=2026-10-22',
+    for (const path of ['/api/ventas/dia/2026-10-22', '/api/ventas/dias?desde=2026-10-01&hasta=2026-10-22', '/api/ventas/ingresos',
       '/api/gastos?mes=2026-10', '/api/proveedores/documentos', '/api/stock/inventario', '/api/stock/tipos',
       '/api/admin/users', `/api/admin/users/${raquelId}/vacations`]) {
       assert.equal((await asesor('GET', path)).status, 200, path);

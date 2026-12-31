@@ -7,10 +7,12 @@ import { download, exportButton } from './export.js';
 import { icon } from './icons.js';
 import { renderStaffView } from './stats-staff.js';
 import { supplierSpendBlock } from './stats-suppliers.js';
+import { yearsBlock } from './stats-years.js';
 import { showToast } from './toast.js';
+import { syncYearPicker, toggleYear, yearPicker, yearsLabel } from './years.js';
 
 const BASE_PATH = '/app/estadisticas';
-const PERIODS = Object.freeze([['3m', '3 meses'], ['6m', '6 meses'], ['12m', '12 meses'], ['anio', 'Este año']]);
+const PERIODS = Object.freeze([['3m', '3 meses'], ['6m', '6 meses'], ['12m', '12 meses']]);
 // Pestañas: la tienda en general y, para el Administrador, el equipo.
 const VIEWS = Object.freeze([['tienda', 'Tienda', 'shop'], ['empleados', 'Empleados', 'people']]);
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -32,10 +34,12 @@ const eurosShort = (cents) => euros0.format(cents / 100);
 // Eje: hasta 9.999 € en euros exactos; desde 10.000 €, en miles («25 k»).
 const axisEuros = (cents) => (cents >= 1000000 ? `${count.format(Math.round(cents / 10000) / 10).replace(',0', '')} k` : count.format(Math.round(cents / 100)));
 const dayLabel = (day) => `${Number(day.slice(8))} ${SHORT_MONTHS[Number(day.slice(5, 7)) - 1]}`;
+const weekLabel = (day) => `Semana del ${dayLabel(day)} de ${day.slice(0, 4)}`;
 const monthShort = (month) => `${SHORT_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(2, 4)}`;
 
-const DEFAULT_PERIOD = 'anio';
-const state = { view: 'tienda', period: DEFAULT_PERIOD, simulate: false, data: null, user: null, els: null, resize: null, drawStaff: null };
+// Lo elegido: `period` (últimos meses) o `years` (uno o varios). Sin ninguno, el año en curso
+// (que cambia solo en Nochevieja). Lo que se está viendo de verdad es data.selectedYears.
+const state = { view: 'tienda', period: null, years: null, request: 0, shown: { period: null, years: null }, simulate: false, data: null, user: null, els: null, resize: null, drawStaff: null };
 
 /* ---------- Cabecera y controles ---------- */
 
@@ -58,7 +62,8 @@ function controls() {
   return stagger(h('div', { class: 'month-bar stats-controls' }, [
     seesTeam ? h('div', { class: 'segmented stats-tabs', role: 'group', 'aria-label': 'Qué ver' },
       VIEWS.map(([id, label, ico]) => h('button', { type: 'button', 'data-view': id }, [icon(ico, 'ico ico-xs'), h('span', { text: label })]))) : null,
-    h('div', { class: 'segmented', role: 'group', 'aria-label': 'Periodo' },
+    yearPicker('Años: elige uno o varios'),
+    h('div', { class: 'segmented', role: 'group', 'aria-label': 'Últimos meses' },
       PERIODS.map(([id, label]) => h('button', { type: 'button', 'data-period': id, text: label }))),
     h('label', { class: 'switch' }, [
       h('input', { type: 'checkbox', 'data-simulate': '' }),
@@ -75,6 +80,7 @@ function syncControls() {
   const root = state.els.root;
   root.querySelectorAll('[data-period]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.period === state.period)));
   root.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
+  syncYearPicker(root, state.data?.years ?? [], state.data?.selectedYears ?? []);
   root.querySelector('[data-simulate]').checked = state.simulate;
   // Los del mes en curso (si tiene objetivo propio, ya ajustados).
   const t = state.data?.currentTargets ?? state.data?.targets;
@@ -118,25 +124,29 @@ function kpiTile(label, value, target) {
   ]);
 }
 
-/** El año en curso frente a su objetivo anual y a lo que tocaría llevar hoy. */
+/** Un año frente a su objetivo anual y, si está en curso, a lo que tocaría llevar hoy. */
 function yearTile(y) {
   const diff = y.cents - y.expectedCents;
   return h('div', { class: 'kpi kpi-year' }, [
-    h('span', { class: 'kpi-label', text: `Este año · objetivo ${eurosShort(y.targetCents)}` }),
+    h('span', { class: 'kpi-label', text: `Año ${y.year} · objetivo ${eurosShort(y.targetCents)}` }),
     h('span', { class: 'kpi-value', text: formatEuros(y.cents) }),
     meter(y.cents, y.targetCents),
     h('span', { class: 'kpi-detail', text: `${pct.format(y.targetCents ? y.cents / y.targetCents : 0)} del objetivo anual` }),
     h('span', { class: `kpi-detail${diff >= 0 ? ' is-met' : ''}` },
-      `A hoy tocaría llevar ${eurosShort(y.expectedCents)}: ${diff >= 0 ? 'vas' : 'faltan'} ${eurosShort(Math.abs(diff))}${diff >= 0 ? ' por encima' : ''}`),
+      y.closed ? `Año cerrado: ${diff >= 0 ? 'objetivo superado en' : 'faltaron'} ${eurosShort(Math.abs(diff))}` : `A hoy tocaría llevar ${eurosShort(y.expectedCents)}: ${diff >= 0 ? 'vas' : 'faltan'} ${eurosShort(Math.abs(diff))}${diff >= 0 ? ' por encima' : ''}`),
   ]);
 }
 
 function kpis() {
   const { kpis: k } = state.data;
-  return h('div', { class: 'kpis' }, [
+  // Viendo solo años cerrados, lo de hoy no viene al caso.
+  const current = state.data.includesToday ? [
     kpiTile('Hoy', k.today.cents, k.today.targetCents),
     kpiTile('Esta semana', k.week.cents, k.week.targetCents),
     kpiTile('Este mes', k.month.cents, k.month.targetCents),
+  ] : [];
+  return h('div', { class: `kpis${current.length ? '' : ' is-closed'}` }, [
+    ...current,
     state.data.year ? yearTile(state.data.year) : null,
     h('div', { class: 'kpi kpi-total' }, [
       h('span', { class: 'kpi-label', text: `Total · ${periodLabel()}` }),
@@ -274,7 +284,7 @@ function drawCharts() {
       label: dayLabel(w.weekStart),
       value: w.cents,
       tone: w.cents >= (w.targetCents ?? t.weeklyCents) ? null : 'soft',
-      tooltip: [`Semana del ${dayLabel(w.weekStart)}`, formatEuros(w.cents), `${count.format(w.tickets)} ventas`],
+      tooltip: [weekLabel(w.weekStart), formatEuros(w.cents), `${count.format(w.tickets)} ventas`],
     })),
   });
   divergingBarChart(c.profit, {
@@ -328,7 +338,7 @@ function drawCharts() {
     title: 'Clientes por semana',
     format: (v) => String(Math.round(v)),
     height: 220,
-    bars: d.weekly.map((w) => ({ label: dayLabel(w.weekStart), value: w.tickets, tone: 'clients', tooltip: [`Semana del ${dayLabel(w.weekStart)}`, `${w.tickets} clientes (ventas)`] })),
+    bars: d.weekly.map((w) => ({ label: dayLabel(w.weekStart), value: w.tickets, tone: 'clients', tooltip: [weekLabel(w.weekStart), `${w.tickets} clientes (ventas)`] })),
   });
   // Las ventas de la caja diaria van por turno, sin hora: las franjas llegan con el TPV.
   if (!d.hours.rows.length) {
@@ -356,12 +366,13 @@ function drawCharts() {
     }),
   });
   state.els.drawSuppliers?.();
+  state.els.drawYears?.();
 }
 
 /* ---------- Pantalla ---------- */
 
 function periodLabel() {
-  return PERIODS.find(([id]) => id === state.period)[1].toLowerCase();
+  return state.data.selectedYears ? yearsLabel(state.data.selectedYears) : PERIODS.find(([id]) => id === state.period)[1].toLowerCase();
 }
 
 /** Aviso cuando el periodo empieza en el día en que la tienda pasó a ser nuestra. */
@@ -406,7 +417,9 @@ function render() {
     hours: h('div', { class: 'chart-box' }),
     methods: methods.donut,
   };
+  const compared = state.data.yearTotals.length > 1 ? yearsBlock(state.data.yearTotals, state.data.monthly, { format: axisEuros }) : null;
   state.els.charts = charts;
+  state.els.drawYears = compared?.draw;
   state.els.drawSuppliers = suppliers.draw;
   // replaceChildren escribiría «null» como texto: los avisos que no tocan van vacíos.
   state.els.body.replaceChildren(
@@ -414,8 +427,9 @@ function render() {
     startNote() ?? '',
     kpis(),
     goals(),
+    compared ? card('Comparación por años', 'Cada año por separado: ventas, gastos y beneficio, y las ventas de cada mes de un año contra otro.', compared.node, 'is-table is-years') : '',
     h('div', { class: 'stat-grid' }, [
-      card('Ventas diarias', 'Últimos 30 días. Más claras, las que no llegan al objetivo.', charts.daily, 'is-wide'),
+      card('Ventas diarias', `${state.data.includesToday ? 'Últimos 30 días' : `Últimos 30 días de ${state.data.selectedYears.at(-1)}`}. Más claras, las que no llegan al objetivo.`, charts.daily, 'is-wide'),
       card('Ventas semanales', 'Cada barra es una semana de lunes a domingo.', charts.weekly),
       card('Evolución de ventas, objetivo y gastos', 'Mes a mes. El objetivo es el mensual de cada mes. Los gastos salen de la tabla de Gastos (los tres tipos, cada factura de proveedor en el mes de su vencimiento).',
         h('div', {}, [legend([['series-1 is-line', 'Ventas'], ['is-line is-target', 'Objetivo'], ['series-2 is-line is-dashed', 'Gastos']]), charts.monthly]), 'is-wide'),
@@ -435,19 +449,30 @@ function render() {
 }
 
 function query() {
-  return `periodo=${state.period}${state.simulate ? '&simular=1' : ''}`;
+  const range = state.years ? `anios=${state.years.join(',')}` : state.period ? `periodo=${state.period}` : null;
+  return [range, state.simulate ? 'simular=1' : null].filter(Boolean).join('&');
 }
 
 async function load() {
   const path = state.view === 'empleados' ? '/api/estadisticas/empleados' : '/api/estadisticas';
+  state.request += 1;
+  const { request } = state;
   const [res, targets] = await Promise.all([
     api('GET', `${path}?${query()}`),
     // La franja de objetivos se mantiene también en la pestaña de empleados.
     state.view === 'empleados' ? api('GET', '/api/estadisticas/objetivos') : null,
   ]);
-  if (!res.ok) return void showToast(res.error, { tone: 'error' });
+  if (request !== state.request) return; // ya se ha elegido otro periodo
+  if (!res.ok) {
+    showToast(res.error, { tone: 'error' });
+    Object.assign(state, state.shown); // sigue en pantalla lo anterior
+    // Un año que no existe en la dirección: se vuelve al actual.
+    if (res.code === 'INVALID_YEAR' && !state.data) load();
+    return;
+  }
+  state.shown = { period: state.period, years: state.years };
   state.data = targets?.ok ? { ...res.data, targets: targets.data } : res.data;
-  history.replaceState(history.state, '', `${BASE_PATH}?${state.view === 'empleados' ? 'vista=empleados&' : ''}${query()}`);
+  history.replaceState(history.state, '', [BASE_PATH, [state.view === 'empleados' ? 'vista=empleados' : null, query()].filter(Boolean).join('&')].filter(Boolean).join('?'));
   return void render();
 }
 
@@ -617,9 +642,16 @@ function bindEvents(root) {
       load();
       return;
     }
+    const year = event.target.closest('[data-year]');
+    if (year) {
+      const current = state.years ?? (state.period ? [] : state.data?.selectedYears ?? []);
+      Object.assign(state, { years: toggleYear(current, Number(year.dataset.year)), period: null });
+      load();
+      return;
+    }
     const period = event.target.closest('[data-period]');
     if (period) {
-      state.period = period.dataset.period;
+      Object.assign(state, { period: period.dataset.period, years: null });
       load();
     } else if (event.target.closest('[data-edit-targets]')) {
       editTargets();
@@ -646,12 +678,14 @@ function bindEvents(root) {
   state.resize.observe(root);
 }
 
-/** Pinta Estadísticas. Admite ?periodo=3m|6m|12m|anio, ?simular=1 y ?vista=empleados. */
+/** Pinta Estadísticas. Admite ?anios=2026,2027, ?periodo=3m|6m|12m, ?simular=1 y ?vista=empleados. */
 export function renderStats({ main, user, params, backHref }) {
   state.user = user;
   state.view = ['admin', 'asesor'].includes(user.role) && params.get('vista') === 'empleados' ? 'empleados' : 'tienda';
-  state.period = PERIODS.some(([id]) => id === params.get('periodo')) ? params.get('periodo') : DEFAULT_PERIOD;
+  state.period = PERIODS.some(([id]) => id === params.get('periodo')) ? params.get('periodo') : null;
+  state.years = /^\d{4}(,\d{4})*$/.test(params.get('anios') ?? '') ? params.get('anios').split(',').map(Number) : null;
   state.simulate = params.get('simular') === '1';
+  Object.assign(state, { data: null, shown: { period: null, years: null } });
   const body = h('div', { class: 'stats-body' }, h('p', { class: 'notice', text: 'Cargando estadísticas…' }));
   const root = h('div', { class: 'recurring stats-view' }, [header(backHref), controls(), stagger(body, 3)]);
   state.els = { root, body };

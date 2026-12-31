@@ -14,36 +14,34 @@ const TARGET_LABELS = Object.freeze({ dailyCents: 'Objetivo diario', weeklyCents
 const asEuros = (t) => Object.fromEntries(Object.keys(TARGET_LABELS).map((k) => [k, t ? formatEuros(t[k]) : 'general']));
 const MONTHS_ES = Object.freeze(['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']);
 
+/** ?anios=2026,2027 (manda) o ?periodo=3m|6m|12m|anio, y &simular=1. */
+const readQuery = (query) => ({
+  period: String(query.periodo ?? 'anio'),
+  years: query.anios === undefined ? undefined : String(query.anios),
+  simulate: query.simular === '1',
+});
+const esDate = (iso) => iso.split('-').reverse().join('/');
+
 export function estadisticasRouter({ pool, log = console }) {
   const router = Router();
   const audit = auditFrom(pool, log);
 
-  // ?periodo=3m|6m|12m|anio&simular=1
   router.get('/', handle(async (req, res) => {
-    const data = await salesStats(pool, {
-      period: String(req.query.periodo ?? 'anio'),
-      simulate: req.query.simular === '1',
-    });
+    const data = await salesStats(pool, readQuery(req.query));
     res.json({ ok: true, data });
   }));
 
   // Ventas por empleado: Administrador y Asesor (son datos del equipo).
   router.get('/empleados', requireRole('admin', 'asesor'), handle(async (req, res) => {
-    const data = await staffStats(pool, {
-      period: String(req.query.periodo ?? 'anio'),
-      simulate: req.query.simular === '1',
-    });
+    const data = await staffStats(pool, readQuery(req.query));
     res.json({ ok: true, data });
   }));
 
   // ZIP con el Excel de ventas del periodo (cada ticket, por día y por empleado).
   // Lleva quién estaba en cada turno: solo Administrador y Asesor.
   router.get('/exportar', requireRole('admin', 'asesor'), handle(async (req, res) => {
-    const data = await salesExportData(pool, {
-      period: String(req.query.periodo ?? 'anio'),
-      simulate: req.query.simular === '1',
-    });
-    const span = `${data.from}_a_${data.to}${data.simulated ? '_SIMULADO' : ''}`;
+    const data = await salesExportData(pool, readQuery(req.query));
+    const span = `${data.ranges.map((r) => `${r.from}_a_${r.to}`).join('_y_')}${data.simulated ? '_SIMULADO' : ''}`;
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="puntapie_ventas_${span}.zip"`);
     res.setHeader('Cache-Control', 'no-store');
@@ -52,7 +50,7 @@ export function estadisticasRouter({ pool, log = console }) {
       await audit(req, {
         area: 'ventas',
         action: 'exportar',
-        target: `Del ${data.from.split('-').reverse().join('/')} al ${data.to.split('-').reverse().join('/')}${data.simulated ? ' (simulado)' : ''}`,
+        target: `${data.ranges.map((r) => `Del ${esDate(r.from)} al ${esDate(r.to)}`).join(' y ')}${data.simulated ? ' (simulado)' : ''}`,
         changes: [{ field: 'Contenido', from: null, to: `${data.sales.length} ventas` }],
       });
     } catch (error) {

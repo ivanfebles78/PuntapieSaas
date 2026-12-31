@@ -154,8 +154,9 @@ export function targetsForMonth(targets, month) {
 }
 
 /**
- * El año en curso: ventas (sin vales) desde `from` (1 de enero o el día en que
- * la tienda pasó a ser nuestra) hasta hoy, frente a su objetivo anual (la suma
+ * Un año: ventas (sin vales) desde `from` (1 de enero o el día en que
+ * la tienda pasó a ser nuestra) hasta `today` (el
+ * 31/12 si el año ya está cerrado), frente a su objetivo anual (la suma
  * de los objetivos mensuales de sus meses) y a lo que tocaría llevar hoy
  * (meses ya cerrados enteros + la parte del mes en curso).
  */
@@ -185,12 +186,14 @@ function goals({ days, byDay, today, targets }) {
   const of = (month) => targetsForMonth(targets, month);
   const dayGoal = { met: closedDays.filter((d) => byDay.get(d).cents >= of(monthOf(d)).dailyCents).length, total: closedDays.length };
 
+  // Solo semanas enteras: la que parte el cambio de año no cuenta si se ve un único año.
+  const counted = new Set(days);
   const weeks = sumBy(days.filter((d) => weekStart(d) < weekStart(today)), byDay, weekStart);
-  const fullWeeks = [...weeks.entries()].filter(([start]) => start >= days[0]);
+  const fullWeeks = [...weeks.entries()].filter(([start]) => counted.has(start) && counted.has(addDays(start, 6)));
   const weekGoal = { met: fullWeeks.filter(([start, b]) => b.cents >= of(monthOf(start)).weeklyCents).length, total: fullWeeks.length };
 
   const months = sumBy(days.filter((d) => monthOf(d) < monthOf(today)), byDay, monthOf);
-  const fullMonths = [...months.entries()].filter(([month]) => `${month}-01` >= days[0]);
+  const fullMonths = [...months.entries()].filter(([month]) => counted.has(`${month}-01`));
   const monthGoal = { met: fullMonths.filter(([month, b]) => b.cents >= of(month).monthlyCents).length, total: fullMonths.length };
 
   return { days: dayGoal, weeks: weekGoal, months: monthGoal };
@@ -203,20 +206,22 @@ function goals({ days, byDay, today, targets }) {
  * @param {{at: string, cents: number, method: string}[]} input.sales  ventas en hora local
  * @param {Record<string, number>} input.expensesByMonth  «YYYY-MM» → céntimos
  * @param {{dailyCents: number, weeklyCents: number, monthlyCents: number}} input.targets
- * @param {string} input.from  primer día del periodo
- * @param {string} input.today  hoy (último día del periodo)
+ * @param {string[]} [input.days]  días que cuentan, en orden (uno o varios años); por defecto, de `from` a hoy
+ * @param {string} [input.from]  primer día del periodo, si no se pasa `days`
+ * @param {string} input.today  hoy
+ * @param {object[]} [input.currentSales]  ventas del año y la semana en curso, para «Hoy», «Esta semana» y «Este mes»
  */
-export function computeStats({ sales: allSales, expensesByMonth = {}, targets, from, today }) {
+export function computeStats({ sales: allSales, expensesByMonth = {}, targets, from, today, days = daysBetween(from, today), currentSales = allSales }) {
   const sales = allSales.filter(isRevenue);
   const vouchers = allSales.filter((s) => !isRevenue(s));
-  const days = daysBetween(from, today);
   const byDay = groupByDay(sales);
   const openDays = [...byDay.keys()].length;
-  const sum = (list) => list.reduce((t, d) => t + (byDay.get(d)?.cents ?? 0), 0);
+  const nowByDay = groupByDay(currentSales.filter(isRevenue));
+  const sum = (list, from = nowByDay) => list.reduce((t, d) => t + (from.get(d)?.cents ?? 0), 0);
 
-  const thisWeek = days.filter((d) => weekStart(d) === weekStart(today));
-  const thisMonth = days.filter((d) => monthOf(d) === monthOf(today));
-  const totalCents = sum(days);
+  const thisWeek = daysBetween(weekStart(today), today);
+  const thisMonth = daysBetween(`${monthOf(today)}-01`, today);
+  const totalCents = sum(days, byDay);
   const tickets = sales.reduce((t, s) => t + countOf(s), 0);
 
   // Una semana usa los objetivos del mes en que empieza.
@@ -237,12 +242,12 @@ export function computeStats({ sales: allSales, expensesByMonth = {}, targets, f
   });
 
   return {
-    period: { from, to: today },
+    period: { from: days[0], to: days.at(-1) },
     targets,
     // Los del mes en curso (los generales, o los de ese mes si tiene los suyos).
     currentTargets: of(monthOf(today)),
     kpis: {
-      today: { cents: byDay.get(today)?.cents ?? 0, targetCents: of(monthOf(today)).dailyCents },
+      today: { cents: nowByDay.get(today)?.cents ?? 0, targetCents: of(monthOf(today)).dailyCents },
       week: { cents: sum(thisWeek), targetCents: of(monthOf(weekStart(today))).weeklyCents },
       month: { cents: sum(thisMonth), targetCents: of(monthOf(today)).monthlyCents },
       total: { cents: totalCents, tickets, openDays, avgTicketCents: tickets ? Math.round(totalCents / tickets) : 0 },

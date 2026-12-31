@@ -8,6 +8,7 @@ export const CATEGORIES = Object.freeze(['recurrente', 'esporadico', 'proveedor'
 export const RECURRING_KINDS = Object.freeze(['fijo', 'variable']);
 export const STATUSES = Object.freeze(['pendiente', 'pagado']);
 const MAX_NAME_LENGTH = 80;
+const MAX_PAST_YEARS = 20;
 export const MAX_RANGE_MONTHS = 24;
 
 export function readName(value) {
@@ -206,6 +207,22 @@ export function summarize(items) {
 export async function firstExpenseMonth(pool) {
   const result = await pool.query("SELECT to_char(min(start_month), 'YYYY-MM-DD') AS m FROM recurring_expenses");
   return result.rows[0].m;
+}
+
+/**
+ * Años con gastos: del primero al actual, y los posteriores en los que ya
+ * vence alguna factura de proveedor o empieza un gasto.
+ */
+export async function expenseYears(pool, today = todayInShop()) {
+  const rows = (await pool.query(`
+    SELECT DISTINCT extract(year FROM start_month)::int AS y FROM recurring_expenses
+    UNION SELECT DISTINCT extract(year FROM du.due_date)::int
+            FROM supplier_dues du JOIN supplier_docs d ON d.id = du.doc_id WHERE d.kind = 'factura'`)).rows.map((r) => r.y);
+  const current = Number(today.slice(0, 4));
+  // Una fecha mal escrita (1926) no debe llenar la pantalla de años.
+  const first = Math.min(current, ...rows.filter((y) => y > current - MAX_PAST_YEARS));
+  const past = Array.from({ length: current - first + 1 }, (_, i) => first + i);
+  return [...past, ...rows.filter((y) => y > current).sort((a, b) => a - b)];
 }
 
 /** Un gasto tal como está en `month` (o null si no está activo ese mes). */

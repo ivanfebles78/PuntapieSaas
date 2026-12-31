@@ -174,7 +174,7 @@ export async function buildExpensesExport(pool, { from, to }) {
  * Libro de ventas: cada ticket con su turno y quién estaba, el resumen por
  * día frente al objetivo y la comparativa por empleado.
  */
-export function buildSalesWorkbook({ sales, staffing, team, targets, staff, simulated, from, to }) {
+export function buildSalesWorkbook({ sales, staffing, team, targets, staff, simulated, ranges }) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Puntapié · Gestión';
   workbook.created = new Date();
@@ -267,7 +267,7 @@ export function buildSalesWorkbook({ sales, staffing, team, targets, staff, simu
   const info = workbook.addWorksheet('Información');
   info.columns = [{ key: 'k', width: 26 }, { key: 'v', width: 70 }];
   info.addRows([
-    { k: 'Periodo', v: `Del ${esDate(from)} al ${esDate(to)}` },
+    { k: 'Periodo', v: ranges.map((r) => `Del ${esDate(r.from)} al ${esDate(r.to)}`).join(' y ') },
     { k: 'Datos', v: simulated ? 'SIMULADOS (de ejemplo, no son ventas reales)' : 'Ventas reales registradas' },
     { k: 'Objetivo diario', v: `${(targets.dailyCents / 100).toFixed(2).replace('.', ',')} € (general; los meses con objetivos propios usan los suyos)` },
     { k: 'Por empleado', v: 'Cada persona suma el total de los turnos en los que estaba; «frente a la tienda» compara con la media de la tienda en los mismos turnos (100 % = lo normal).' },

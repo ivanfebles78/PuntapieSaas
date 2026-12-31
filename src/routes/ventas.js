@@ -3,6 +3,7 @@ import { requireRole } from '../auth/middleware.js';
 import { HttpError, httpErrorHandler } from '../http-error.js';
 import { auditFrom } from '../services/audit.js';
 import { diffDay, getDay, listDays, saveDay } from '../services/daily-sales.js';
+import { yearIncome } from '../services/income.js';
 import { formatEuros, readDay } from '../services/money.js';
 import { importSales } from '../services/sales-import.js';
 import { tpvUsadoEnDia } from '../tpv/caja.js';
@@ -44,6 +45,11 @@ export function ventasRouter({ pool, log = console }) {
     const days = (Date.parse(to) - Date.parse(from)) / DAY_MS;
     if (days < 0 || days > MAX_RANGE_DAYS) throw new HttpError(400, `Como máximo ${MAX_RANGE_DAYS} días.`, 'INVALID_RANGE');
     res.json({ ok: true, data: await listDays(pool, from, to) });
+  }));
+
+  // Ingresos de un año por mes y día (caja diaria + TPV). ?anio=2026; por defecto, el actual.
+  router.get('/ingresos', handle(async (req, res) => {
+    res.json({ ok: true, data: await yearIncome(pool, req.query.anio) });
   }));
 
   // Importar la exportación de la app antigua (ZIP o ventas_puntapie.json). Solo el Administrador.

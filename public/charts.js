@@ -242,7 +242,8 @@ export function lineChart(container, { series, labels, tooltips, format, height 
       root.append(svg('path', { d, class: 'chart-line is-target' }));
       continue;
     }
-    const points = s.values.map((v, i) => [x(i), y(v)]);
+    // null = sin dato (p. ej. meses que aún no han llegado): no se dibuja.
+    const points = s.values.flatMap((v, i) => (v === null ? [] : [[x(i), y(v)]]));
     root.append(svg('path', { d: smoothPath(points), class: `chart-line series-${s.slot}${s.dashed ? ' is-dashed' : ''}` }));
     root.append(svg('g', {}, points.map(([px, py]) => svg('circle', { cx: px, cy: py, r: s.dashed ? 4 : 5.5, class: `chart-dot series-${s.slot}` }))));
   }

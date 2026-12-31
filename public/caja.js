@@ -3,6 +3,7 @@ import { openDialog } from './dialogs.js';
 import { h, stagger } from './dom.js';
 import { centsToInput, formatEuros } from './format.js';
 import { icon } from './icons.js';
+import { incomeByYear } from './income-year.js';
 import { isReadOnly } from './modules.js';
 import { showToast } from './toast.js';
 
@@ -269,6 +270,7 @@ async function save() {
   if (!res.ok) return void showToast(res.error, { tone: 'error' });
   state.data = res.data;
   renderDay();
+  state.els.income.refresh();
   showToast(festivo ? 'Día guardado como festivo.' : `Caja del ${state.day.split('-').reverse().join('/')} guardada: ${formatEuros(res.data.totals.manana.cents + res.data.totals.tarde.cents)}.`);
   return void recent();
 }
@@ -311,6 +313,7 @@ function importBlock() {
       x.gastosOmitidos.length ? `No se importan (pagos a proveedores, ya en su gestor): ${x.gastosOmitidos.join('; ')}.` : null,
     ].filter(Boolean).join(' ');
     showToast('Ventas importadas.');
+    state.els.income.refresh();
     return void load(state.day);
   });
   return block;
@@ -323,7 +326,10 @@ function bindEvents(root) {
     const jump = e.target.closest('[data-jump]');
     if (jump) return void goTo(addDays(todayIso(), Number(jump.dataset.jump)));
     const open = e.target.closest('[data-open-day]');
-    if (open) return void goTo(open.dataset.openDay);
+    if (open) {
+      if (open.closest('.income-year')) root.scrollIntoView({ block: 'start' });
+      return void goTo(open.dataset.openDay);
+    }
     if (e.target.closest('[data-save]')) return void save();
     return undefined;
   });
@@ -350,6 +356,7 @@ export function renderCaja({ main, user, params, backHref }) {
   const title = h('h2', { class: 'caja-title' });
   const status = h('div', { class: 'caja-status' });
   const body = h('div', { class: 'caja-body' }, h('p', { class: 'notice', text: 'Cargando…' }));
+  const income = incomeByYear();
   const recentBox = h('section', { class: 'caja-recent-box' });
   const root = h('div', { class: 'recurring caja-view' }, [
     header(backHref),
@@ -358,12 +365,14 @@ export function renderCaja({ main, user, params, backHref }) {
     stagger(body, 3),
     stagger(footer(), 3),
     stagger(recentBox, 4),
+    stagger(income.node, 4),
     user.role === 'admin' ? stagger(importBlock(), 4) : null,
   ]);
-  state.els = { root, body, title, status, recent: recentBox };
+  state.els = { root, body, title, status, recent: recentBox, income };
   bindEvents(root);
   main.replaceChildren(root);
   document.title = 'Caja diaria · Puntapié';
   load(day);
+  income.refresh();
   return root.querySelector('h1');
 }

@@ -12,6 +12,7 @@ import {
   endExpense,
   findExpenseItem,
   firstExpenseMonth,
+  expenseYears,
   listExpenses,
   readCategory,
   readKind,
@@ -137,7 +138,7 @@ export function gastosRouter({ pool, log = console }) {
   router.get('/', handle(async (req, res) => {
     const from = readMonth(req.query.desde ?? req.query.mes);
     const to = req.query.hasta ? readMonth(req.query.hasta, 'El mes final') : from;
-    res.json({ ok: true, data: await listExpenses(pool, from, to) });
+    res.json({ ok: true, data: { ...(await listExpenses(pool, from, to)), years: await expenseYears(pool) } });
   }));
 
   router.post('/', handle(async (req, res) => {

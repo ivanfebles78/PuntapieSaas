@@ -52,6 +52,8 @@ contraseña y recuperación de contraseña por correo). Roles y módulos llegar�
 ## Gastos (una sola tabla)
 
 - Sin submenús: `/app/gastos?mes=AAAA-MM` (o `?desde=AAAA-MM&hasta=AAAA-MM`, hasta 24 meses).
+- **Año completo**: un botón por año (`?anio=AAAA`), con sus totales y su exportación aparte. Salen los años con
+  gastos, el actual y los siguientes en los que ya venza alguna factura (`years` en `GET /api/gastos`).
 - Cada gasto lleva su **tipo** con color: **Recurrente** (azul), **Proveedor** (violeta) y
   **Esporádico** (mostaza). El total del mes suma los tres y se desglosa por tipo.
 - Filtros: tipo, estado (pendiente/pagado), texto del concepto e importe mínimo/máximo; los totales
@@ -109,6 +111,8 @@ apuntan Administrador y Empleado; el Asesor solo lo ve; todo queda en el log.
   (`ventas_puntapie.json`). No pisa días ya apuntados ni duplica; corrige las erratas de clientes
   que señala `incidencias.csv` («probable error de tecleo, ¿N?»); trae los gastos diarios como
   **esporádicos** salvo los pagos a proveedores («Pago…», «Pedido a…»), que ya están en su gestor.
+- **Ingresos por año**: total del año elegido, sus meses y los días de cada mes (`GET /api/ventas/ingresos?anio=AAAA`).
+  Suma caja diaria y TPV, sin vales y desde `BUSINESS_START`: cuadra con Estadísticas. También lo ve el Asesor.
 - Estadísticas usa estos datos: cada turno y método cuenta como ventas con sus clientes (tickets).
   Las **franjas horarias** esperan al TPV (no hay hora).
 
@@ -124,10 +128,13 @@ Conexión de solo lectura con la cuenta de BBVA a través de Enable Banking (pro
 
 ## Estadísticas (un solo panel)
 
-- `/app/estadisticas?periodo=3m|6m|12m|anio` (y `&simular=1`).
+- `/app/estadisticas?anios=2026` o varios, `?anios=2026,2027`; o `?periodo=3m|6m|12m` (y `&simular=1`).
+- **Por años**: cada año va del 1 de enero (2026, del 16/04) al 31/12 o a hoy, y el año nuevo aparece solo. Con uno
+  cerrado se ve su resultado frente al objetivo anual; con varios, el total y una **comparación** año contra año.
+  La semana partida por el cambio de año no cuenta en las semanas cumplidas si solo se ve uno de los dos.
 - **Objetivos de venta** editables por el Administrador (por defecto 500 €/día, 3.000 €/semana,
   12.000 €/mes), guardados en la tabla `settings`.
-- Por defecto, **Este año**. Nada antes del **16/04/2026** (`BUSINESS_START`): ventas y gastos anteriores eran del dueño anterior. Los **vales** se cuentan aparte y **no suman** a las ventas (salen de
+- Por defecto, el **año en curso**. Nada antes del **16/04/2026** (`BUSINESS_START`): ventas y gastos anteriores eran del dueño anterior. Los **vales** se cuentan aparte y **no suman** a las ventas (salen de
   una devolución de algo ya vendido): no entran en objetivos, medias, turnos ni empleados.
 - Ventas de hoy, semana, mes y total del periodo con su avance frente al objetivo; % de días,
   semanas y meses **cerrados** que lo cumplen (los días sin ventas cuentan como cerrados).

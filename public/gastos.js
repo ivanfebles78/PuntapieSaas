@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { invoicePicker, uploadInvoices } from './invoice-photo.js';
 import { openSupplierManager } from './proveedores/manager.js';
 import { showToast } from './toast.js';
+import { syncYearPicker, yearPicker } from './years.js';
 
 const BASE_PATH = '/app/gastos';
 const ACCEPT = '.pdf,image/jpeg,image/png,image/webp,image/heic';
@@ -29,20 +30,34 @@ const INVOICE_STATE = Object.freeze({
 });
 
 const state = {
-  mode: 'mes',
+  mode: 'mes', // mes | rango | anio (un año completo)
   from: currentMonth(),
   to: currentMonth(),
   data: null,
   filters: { cats: new Set(), status: 'todos', q: '', min: '', max: '' },
   els: null,
   user: null,
+  request: 0,
 };
 
 /* ---------- Utilidades ---------- */
 
-const periodLabel = () => (state.mode === 'mes' || state.from === state.to
-  ? monthLabel(state.from)
-  : `${monthLabel(state.from)} – ${monthLabel(state.to)}`);
+const yearOf = (month) => Number(month.slice(0, 4));
+const isYear = (value) => /^20\d{2}$/.test(String(value ?? ''));
+
+function periodLabel() {
+  if (state.mode === 'anio') return `Año ${yearOf(state.from)}`;
+  if (state.mode === 'mes' || state.from === state.to) return monthLabel(state.from);
+  return `${monthLabel(state.from)} – ${monthLabel(state.to)}`;
+}
+
+/** Mes de partida al salir de un año o crear un gasto: el actual si está a la vista. */
+function focusMonth() {
+  const now = currentMonth();
+  if (state.from <= now && now <= state.to) return now;
+  // De un año ya cerrado, su último mes.
+  return state.mode === 'anio' && state.to < now ? state.to : state.from;
+}
 
 function formatDay(iso) {
   const [, month, day] = iso.split('-');
@@ -106,6 +121,7 @@ function header(backHref) {
 
 function periodBar() {
   return stagger(h('div', { class: 'month-bar' }, [
+    yearPicker('Ver un año completo'),
     h('div', { class: 'segmented', role: 'group', 'aria-label': 'Periodo' }, [
       h('button', { type: 'button', 'data-mode': 'mes', text: 'Mes' }),
       h('button', { type: 'button', 'data-mode': 'rango', text: 'Varios meses' }),
@@ -163,6 +179,7 @@ function syncControls() {
   const root = state.els.root;
   root.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)));
   root.querySelectorAll('[data-when]').forEach((el) => { el.hidden = el.dataset.when !== state.mode; });
+  syncYearPicker(root, [...(state.data.years ?? []), yearOf(state.from)], state.mode === 'anio' ? [yearOf(state.from)] : []);
   root.querySelector('[data-month-label]').textContent = monthLabel(state.from);
   root.querySelector('[data-range="from"]').value = state.from;
   root.querySelector('[data-range="to"]').value = state.to;
@@ -185,6 +202,8 @@ function renderTotals(items) {
     h('div', { class: 'total total-main' }, [
       h('span', { class: 'total-head' }, [
         h('span', { class: 'total-label', text: `Total gastos · ${periodLabel()}${filtersActive() ? ' · filtrado' : ''}` }),
+        // El año en curso (o el siguiente) ya trae lo que queda por pagar hasta diciembre.
+        state.mode === 'anio' && state.to > currentMonth() ? h('span', { class: 'total-detail', text: 'Incluye lo previsto hasta diciembre' }) : null,
         h('span', { class: 'total-value', text: formatEuros(t.total) }),
       ]),
       h('ul', { class: 'total-breakdown' }, CATEGORIES.map((c) => h('li', { class: `cat-${c.id}` }, [
@@ -240,8 +259,8 @@ function amountCell(item) {
 }
 
 function whenCell(item) {
-  const text = item.date ? formatDay(item.date) : state.mode === 'rango' ? monthLabel(item.month) : 'Cada mes';
-  const detail = item.date && state.mode === 'rango' ? monthLabel(item.month) : null;
+  const text = item.date ? formatDay(item.date) : state.mode === 'mes' ? 'Cada mes' : monthLabel(item.month);
+  const detail = item.date && state.mode !== 'mes' ? monthLabel(item.month) : null;
   return h('td', { class: 'cell-when', 'data-label': 'Fecha' }, [h('span', { text }), detail ? h('small', { text: detail }) : null]);
 }
 
@@ -339,10 +358,13 @@ function render() {
 
 async function load() {
   const query = state.mode === 'mes' ? `mes=${state.from}` : `desde=${state.from}&hasta=${state.to}`;
+  state.request += 1;
+  const { request } = state;
   const res = await api('GET', `/api/gastos?${query}`);
+  if (request !== state.request) return; // ya se ha pedido otro periodo
   if (!res.ok) return void showToast(res.error, { tone: 'error' });
   state.data = res.data;
-  history.replaceState(history.state, '', `${BASE_PATH}?${query}`);
+  history.replaceState(history.state, '', `${BASE_PATH}?${state.mode === 'anio' ? `anio=${yearOf(state.from)}` : query}`);
   return void render();
 }
 
@@ -379,13 +401,14 @@ const valueOf = (form, name) => form.elements.namedItem(name).value;
 
 function newExpenseFields(photos) {
   const today = new Date();
-  const todayIso = `${state.from}-${String(state.from === currentMonth() ? today.getDate() : 1).padStart(2, '0')}`;
+  const month = focusMonth();
+  const todayIso = `${month}-${String(month === currentMonth() ? today.getDate() : 1).padStart(2, '0')}`;
   const recurring = h('div', { class: 'when-recurring' }, [
     choiceCards('kind', 'Cómo se repite', [
       { value: 'fijo', label: 'Fijo', icon: 'repeat', description: 'Mismo importe cada mes. Se repite solo.' },
       { value: 'variable', label: 'Variable', icon: 'flash', description: 'Cambia cada mes. Empieza en 0.' },
     ], 'fijo'),
-    field({ label: 'Desde el mes', name: 'startMonth', type: 'month', value: state.from }),
+    field({ label: 'Desde el mes', name: 'startMonth', type: 'month', value: month }),
   ]);
   const once = h('div', { class: 'when-once', hidden: true }, field({ label: 'Fecha', name: 'date', type: 'date', value: todayIso }));
   // Los pagos a proveedores se dan de alta en su gestor (factura con sus vencimientos).
@@ -582,10 +605,17 @@ const ROW_ACTIONS = Object.freeze({ rename: renameExpense, end: endExpense });
 
 /** Clic en el periodo (modo, flechas, mes actual). Devuelve true si lo atendió. */
 function onPeriodClick(target) {
+  const year = target.closest('[data-year]');
+  if (year) {
+    setPeriod('anio', `${year.dataset.year}-01`, `${year.dataset.year}-12`);
+    return true;
+  }
   const mode = target.closest('[data-mode]');
   if (mode) {
-    const isRange = mode.dataset.mode === 'rango';
-    setPeriod(mode.dataset.mode, state.from, isRange ? shiftMonth(state.from, 2) : state.from);
+    const isYearView = state.mode === 'anio';
+    // De un año a «Varios meses»: los doce, para recortar desde ahí.
+    if (mode.dataset.mode === 'rango') setPeriod('rango', state.from, isYearView ? state.to : shiftMonth(state.from, 2));
+    else setPeriod('mes', isYearView ? focusMonth() : state.from);
     return true;
   }
   const shift = target.closest('[data-shift]');
@@ -603,6 +633,7 @@ function onPeriodClick(target) {
       lead: 'Un ZIP con el Excel de todos los movimientos y todas las facturas y justificantes, ordenados por mes y concepto.',
       options: [
         { id: 'periodo', label: periodLabel(), detail: 'Lo que estás viendo ahora', url: `/api/gastos/exportar?desde=${state.from}&hasta=${state.to}` },
+        ...(state.mode === 'anio' ? [] : [{ id: 'anio', label: `Año ${yearOf(state.from)}`, detail: 'De enero a diciembre', url: `/api/gastos/exportar?desde=${yearOf(state.from)}-01&hasta=${yearOf(state.from)}-12` }]),
         { id: 'todo', label: 'Todo el historial', detail: 'Desde el primer gasto registrado hasta este mes', url: '/api/gastos/exportar?todo=1' },
       ],
     });
@@ -675,12 +706,14 @@ function bindEvents(root) {
 
 /* ---------- Pantalla ---------- */
 
-/** Pinta Gastos (una sola tabla). Admite ?mes=AAAA-MM o ?desde=AAAA-MM&hasta=AAAA-MM. */
+/** Pinta Gastos (una sola tabla). Admite ?anio=AAAA, ?mes=AAAA-MM o ?desde=AAAA-MM&hasta=AAAA-MM. */
 export function renderExpenses({ main, user, params, backHref }) {
   state.user = user;
   const from = params.get('desde');
   const to = params.get('hasta');
-  if (isMonth(from) && isMonth(to)) Object.assign(state, { mode: 'rango', from, to });
+  const year = params.get('anio');
+  if (isYear(year)) Object.assign(state, { mode: 'anio', from: `${year}-01`, to: `${year}-12` });
+  else if (isMonth(from) && isMonth(to)) Object.assign(state, { mode: 'rango', from, to });
   else Object.assign(state, { mode: 'mes', from: isMonth(params.get('mes')) ? params.get('mes') : currentMonth() });
   if (state.mode === 'mes') state.to = state.from;
   state.filters = { cats: new Set(), status: 'todos', q: '', min: '', max: '' };

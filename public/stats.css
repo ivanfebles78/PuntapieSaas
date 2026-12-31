@@ -1046,3 +1046,9 @@
   margin: 0;
   color: var(--taupe);
 }
+
+/* Años: selección y comparación */
+.stat-card.is-years { margin-bottom: 12px; }
+.is-years .history-scroll { margin-bottom: 14px; }
+.kpis.is-closed:not(:has(.kpi-year)) > .kpi-total { grid-column: 1 / -1; }
+.year-note { font-weight: 500; opacity: 0.7; }
